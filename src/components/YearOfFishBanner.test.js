@@ -4,10 +4,16 @@ import { MemoryRouter } from 'react-router-dom';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import YearOfFishBanner, { rememberYearOfFishSeen, yearOfFishSeen } from './YearOfFishBanner';
+import { audience } from '../test-utils/reviewAudience';
 
-const show = (today, userId = 'user-1') => render(<MemoryRouter><YearOfFishBanner today={today} userId={userId} /></MemoryRouter>);
+// Who it is shown to is a constant in utils/reviewSeason.js; these name the audience instead.
+jest.mock('../utils/reviewSeason', () => require('../test-utils/reviewAudience').seasonFor());
 
-beforeEach(() => { window.localStorage.clear(); });
+const show = (today, userId = 'user-1', isAdmin = false) => render(<MemoryRouter><YearOfFishBanner today={today} userId={userId} isAdmin={isAdmin} /></MemoryRouter>);
+const TAG = 'Preview · only you can see this';
+
+// Opened to the crew, which is where it is headed: the preview has its own tests below.
+beforeEach(() => { window.localStorage.clear(); audience.is('members'); });
 
 test('through December it offers the year that is ending, and says it is still counting', () => {
   show('2026-12-01');
@@ -81,4 +87,60 @@ test('either way it tells the story it was opened from inside the app, so closin
   routed('2026-12-15');
   userEvent.click(screen.getByRole('link'));
   expect(arrived.state).toEqual({ fromApp: true });
+});
+
+describe('while it is the admin\'s preview', () => {
+  beforeEach(() => audience.is('admin'));
+
+  test('the admin has the banner, and it says that nobody else does', () => {
+    show('2026-12-01', 'user-1', true);
+    const banner = screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ });
+    expect(banner).toHaveAttribute('href', '/year-of-fish');
+    expect(banner).toHaveTextContent(TAG);
+    expect(banner).toHaveTextContent('See how it went');
+  });
+
+  test('a member who isn\'t the admin has nothing, in December or in January', () => {
+    const december = show('2026-12-01', 'user-2', false);
+    expect(december.container).toBeEmptyDOMElement();
+    december.unmount();
+    expect(show('2027-01-10', 'user-2', false).container).toBeEmptyDOMElement();
+  });
+
+  test('nor does somebody whose membership says nothing about being the admin', () => {
+    expect(render(<MemoryRouter><YearOfFishBanner today="2026-12-01" userId="user-2" /></MemoryRouter>).container).toBeEmptyDOMElement();
+  });
+
+  test('a member who opened the address before still gets no quiet line', () => {
+    rememberYearOfFishSeen('user-2', 2026);
+    expect(show('2026-12-15', 'user-2', false).container).toBeEmptyDOMElement();
+  });
+
+  test('the admin\'s quiet line, once they have watched it, is tagged too', () => {
+    rememberYearOfFishSeen('user-1', 2026);
+    show('2026-12-15', 'user-1', true);
+    const banner = screen.getByRole('link', { name: /Your 2026 Year of Fish/ });
+    expect(banner).toHaveClass('is-seen');
+    expect(banner).toHaveTextContent(TAG);
+  });
+
+  test('the rest of the year the admin has no banner either', () => {
+    expect(show('2026-09-12', 'user-1', true).container).toBeEmptyDOMElement();
+  });
+});
+
+describe('once it is opened to the crew', () => {
+  test('every member has the banner and nothing calls it a preview', () => {
+    const member = show('2026-12-01', 'user-2', false);
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ })).not.toHaveTextContent('Preview');
+    member.unmount();
+    show('2026-12-01', 'user-1', true);
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ })).not.toHaveTextContent('Preview');
+  });
+
+  test('and the quiet line carries no tag', () => {
+    rememberYearOfFishSeen('user-2', 2026);
+    show('2026-12-15', 'user-2', false);
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish/ })).not.toHaveTextContent('Preview');
+  });
 });

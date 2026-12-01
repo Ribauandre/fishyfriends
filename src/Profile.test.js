@@ -4,8 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Profile from './Profile';
 import { useAuth } from './context/AuthContext';
+import { audience } from './test-utils/reviewAudience';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
+// Who the Year of Fish is shown to is a constant in utils/reviewSeason.js; the tests name it.
+jest.mock('./utils/reviewSeason', () => require('./test-utils/reviewAudience').seasonFor());
 
 function renderProfile() {
   return render(<MemoryRouter><Profile /></MemoryRouter>);
@@ -45,6 +48,7 @@ function makeBaseAuth(overrides = {}) {
 
 beforeEach(() => {
   useAuth.mockReturnValue(makeBaseAuth());
+  audience.is('members');
 });
 
 
@@ -52,6 +56,19 @@ test('the profile card has the way into the Year of Fish, whatever the time of y
   useAuth.mockReturnValue(makeBaseAuth());
   renderProfile();
   expect(screen.getByRole('link', { name: /Your Year of Fish/ })).toHaveAttribute('href', '/year-of-fish');
+  expect(screen.queryByText(/Preview/)).toBeNull();
+});
+
+test('while the Year of Fish is the admin\'s preview, only the admin\'s card has the way in, tagged as theirs alone', () => {
+  audience.is('admin');
+  const member = renderProfile();
+  expect(screen.queryByRole('link', { name: /Year of Fish/ })).toBeNull();
+  expect(screen.queryByText(/Preview/)).toBeNull();
+  member.unmount();
+  useAuth.mockReturnValue(makeBaseAuth({ isAdmin: true }));
+  renderProfile();
+  expect(screen.getByRole('link', { name: /Your Year of Fish/ })).toHaveAttribute('href', '/year-of-fish');
+  expect(screen.getByText('Preview · only you can see this')).toBeInTheDocument();
 });
 
 test('submitting a bug report clears the field and shows a thank-you message', async () => {
