@@ -15,6 +15,31 @@ function renderHome() {
   return render(<MemoryRouter><Home /></MemoryRouter>);
 }
 
+describe('the Year of Fish', () => {
+  // Home is handed the day, so these don't depend on when they are run.
+  const on = (today) => render(<MemoryRouter><Home today={today} /></MemoryRouter>);
+
+  test('is offered on Home through December and January, between the welcome and what needs you', () => {
+    on('2026-12-05');
+    const banner = screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ });
+    expect(banner).toHaveAttribute('href', '/year-of-fish');
+    const welcome = screen.getByRole('heading', { level: 1 });
+    const agenda = screen.getByRole('heading', { name: 'What needs you' });
+    expect(welcome.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(banner.compareDocumentPosition(agenda) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('in January it is still last year\'s', () => {
+    on('2027-01-20');
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ })).toBeInTheDocument();
+  });
+
+  test('and the rest of the year Home says nothing about it', () => {
+    on('2026-09-12');
+    expect(screen.queryByRole('link', { name: /Year of Fish/ })).toBeNull();
+  });
+});
+
 function makeBaseAuth(overrides = {}) {
   return {
     user: { id: 'user-1' },

@@ -40,6 +40,8 @@ const PASSWORD_CHECK_LASTS_MS = 5 * 60 * 1000;
 
 const LIKE_TABLES = { personal_best: 'personal_best_likes', fish_year_catch: 'fish_year_catch_likes', tournament_entry: 'tournament_entry_likes' };
 const LIKE_COLUMNS = { personal_best: 'personal_best_id', fish_year_catch: 'catch_id', tournament_entry: 'tournament_entry_id' };
+// The comments on the same three kinds of post, keyed by the same columns.
+const COMMENT_TABLES = { personal_best: 'personal_best_comments', fish_year_catch: 'fish_year_catch_comments', tournament_entry: 'tournament_entry_comments' };
 
 // A reset link in progress, kept for the tab: a reload after the link has signed the account
 // in (its tokens are gone from the address by then) must still ask for the new password,
@@ -1808,6 +1810,82 @@ export function AuthProvider({ children }) {
     return { error: error || null };
   }
 
+  // --- Year of Fish (src/YearOfFish.js; what it says is utils/yearReview.js) -----------------
+  // Everything a member's year in review is worked out from, read in two rounds: their own
+  // rows and the club's lists, then what hangs off those — the boards of the tournaments they
+  // entered, who was on the trips, the likes and comments on what they posted. It is all
+  // something the member can already see, so there is no table, function or grant behind it,
+  // and nothing is written: not even the game profile a first visit to the game would make.
+  // The year is the viewer's own (midnight to midnight where they are) for rows that carry
+  // only an instant; a catch with its date goes by the date.
+  async function getYearReview(year) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in to see your year.') };
+    const me = user.id;
+    const first = `${year}-01-01`;
+    const last = `${year}-12-31`;
+    const from = new Date(year, 0, 1).toISOString();
+    const until = new Date(year + 1, 0, 1).toISOString();
+    const inYear = (query) => query.gte('created_at', from).lt('created_at', until);
+    const howMany = (table, column) => inYear(supabase.from(table).select(column, { count: 'exact', head: true }).eq(column, me));
+    const [profilesRes, boardRes, bestsRes, tournamentsRes, myEntriesRes, tripsRes, tripCatchesRes, waypointsRes, gameCountRes, gameNotableRes, gameProfileRes, ...givenRes] = await Promise.all([
+      supabase.from('profiles').select('id, display_name, avatar_url'),
+      supabase.from('fish_year_catches').select('id, user_id, year, month, species, caught_at, photo_url, created_at').eq('year', year),
+      supabase.from('personal_bests').select('*').eq('user_id', me),
+      supabase.from('tournaments').select('id, name, unit, starts_on, ends_on').lte('starts_on', last).gte('ends_on', first),
+      supabase.from('tournament_entries').select('id, tournament_id').eq('user_id', me),
+      supabase.from('trips').select('id, name, location, starts_on, ends_on, max_spots').lte('starts_on', last).gte('ends_on', first),
+      supabase.from('trip_catches').select('*').eq('user_id', me),
+      howMany('waypoints', 'created_by'),
+      // The game's log can run to thousands of rows a year: it is counted where it is, and
+      // only the catches worth naming are fetched.
+      howMany('game_catches', 'user_id'),
+      inYear(supabase.from('game_catches').select('id, species, rarity, size_in, created_at').eq('user_id', me).in('rarity', ['legendary', 'epic'])).order('size_in', { ascending: false }).limit(200),
+      supabase.from('game_profiles').select('derby_wins').eq('user_id', me).maybeSingle(),
+      ...Object.values(LIKE_TABLES).map((table) => howMany(table, 'user_id')),
+    ]);
+    // Without the catches there is no year to tell; anything else missing only costs its slide.
+    const failed = [boardRes, bestsRes, tournamentsRes, tripsRes, tripCatchesRes].find((result) => result.error);
+    if (failed) return { error: failed.error };
+
+    const tournaments = tournamentsRes.data || [];
+    const entered = [...new Set((myEntriesRes.data || []).map((row) => row.tournament_id))].filter((id) => tournaments.some((tournament) => tournament.id === id));
+    const trips = tripsRes.data || [];
+    const mine = {
+      fish_year_catch: (boardRes.data || []).filter((row) => row.user_id === me).map((row) => row.id),
+      personal_best: (bestsRes.data || []).map((row) => row.id),
+      tournament_entry: (myEntriesRes.data || []).filter((row) => entered.includes(row.tournament_id)).map((row) => row.id),
+    };
+    // An address only holds so many ids: a long list is asked for a piece at a time.
+    const among = async (table, columns, column, ids) => {
+      const pieces = [];
+      for (let start = 0; start < ids.length; start += 80) pieces.push(supabase.from(table).select(columns).in(column, ids.slice(start, start + 80)));
+      return (await Promise.all(pieces)).flatMap((result) => result.data || []);
+    };
+    const reactions = (tables) => Promise.all(Object.keys(LIKE_TABLES).map(async (kind) => (await among(tables[kind], `${LIKE_COLUMNS[kind]}, user_id, created_at`, LIKE_COLUMNS[kind], mine[kind]))
+      .map((row) => ({ kind, targetId: row[LIKE_COLUMNS[kind]], userId: row.user_id, createdAt: row.created_at })))).then((lists) => lists.flat());
+    const [tournamentEntries, tripAttendees, likesReceived, commentsReceived] = await Promise.all([
+      among('tournament_entries', '*', 'tournament_id', entered),
+      among('trip_attendees', 'id, trip_id, user_id, angler_name, created_at', 'trip_id', trips.map((trip) => trip.id)),
+      reactions(LIKE_TABLES),
+      reactions(COMMENT_TABLES),
+    ]);
+
+    return {
+      error: null,
+      data: {
+        profiles: profilesRes.data || [],
+        fishYearCatches: boardRes.data || [],
+        personalBests: bestsRes.data || [],
+        tournaments, tournamentEntries, trips, tripAttendees,
+        tripCatches: tripCatchesRes.data || [],
+        likesReceived, commentsReceived,
+        likesGiven: givenRes.reduce((sum, result) => sum + (Number(result.count) || 0), 0),
+        waypoints: Number(waypointsRes.count) || 0,
+        game: { total: Number(gameCountRes.count) || 0, notable: gameNotableRes.data || [], derbyWins: gameProfileRes.data?.derby_wins || [] },
+      },
+    };
+  }
+
   // Merges the crew's three kinds of posts into one reverse-chronological feed for the Home
   // page. personal_bests doesn't snapshot an angler_name/avatar the way the other two do, so
   // it's joined against profiles here; tournament_entries needs its parent tournament's name
@@ -2011,7 +2089,7 @@ export function AuthProvider({ children }) {
     listTournamentEntries, getTournamentEntry, submitTournamentEntry, deleteTournamentEntry,
     listTournamentEntryComments, addTournamentEntryComment, deleteTournamentEntryComment,
     subscribeToActivity,
-    listRecentActivity,
+    listRecentActivity, getYearReview,
     listLikes, likeTarget, unlikeTarget,
     listNotifications, markNotificationRead, markAllNotificationsRead,
     submitBugReport, listBugReports,

@@ -2252,3 +2252,182 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
   .hud-nav { gap: 0; }
   .game-hud { column-gap: 2px; padding-left: 3px; padding-right: 3px; }
 }
+
+/* --- Year of Fish (src/YearOfFish.js): a member's year, a slide at a time --------------------
+   It is the whole screen, over the app's own bars, so it clears the status bar and the home
+   indicator itself (the --safe-* tokens, as padding and never inside a calc) and what doesn't
+   fit a short screen scrolls inside the slide. On a phone the slide is the screen; where
+   there is room it is a card the shape of one, in the middle.
+
+   A slide sits on one of four grounds — the site's own ink, mint, coral and teal — and takes
+   its words, rules and marks from the ground's set of tokens, so every piece reads on all
+   four: text is the ground's ink or its soft step (each checked at 4.5 to 1 or better against
+   its ground), never a colour chosen for one slide. A slide's words start at the top and its
+   picture sits on the bottom, growing with the height there is, so the figure is in the same
+   place from one slide to the next. Sizes that follow the slide are written in its own two
+   units, --yof-w and --yof-h: a hundredth of the slide's width and height, which on a phone is
+   the screen's (the part of it that shows, where the browser can say) and in a window is the
+   card's — so a slide is laid out the same on both. Nothing here moves unless somebody moves
+   it: a slide's pieces arrive once when it is turned to, and that is all. */
+html.yof-open, html.yof-open body { overflow: hidden; }
+.yof { --yof-w: 1vw; --yof-h: 1vh; }
+@supports (height: 1dvh) { .yof { --yof-h: 1dvh; } }
+.yof { background-color: var(--deep); background-image: var(--tex-halftone-faint); background-size: 7px 7px; display: flex; inset: 0; justify-content: center; position: fixed; z-index: 60; }
+.yof-ink { --yof-bg: #060e12; --yof-fg: var(--ink); --yof-soft: #9db3b0; --yof-accent: var(--mint); --yof-eyebrow: var(--coral); --yof-rule: #2a4a51; --yof-dot: rgba(227,251,20,.09); --yof-shadow: #000; --yof-bar: #5a9aa5; --yof-bar-top: var(--mint); }
+.yof-mint { --yof-bg: var(--mint); --yof-fg: var(--deep); --yof-soft: #2a3409; --yof-accent: var(--deep); --yof-eyebrow: var(--deep); --yof-rule: rgba(3,8,11,.28); --yof-dot: rgba(3,8,11,.11); --yof-shadow: var(--deep); --yof-bar: rgba(3,8,11,.3); --yof-bar-top: var(--deep); }
+.yof-coral { --yof-bg: var(--coral); --yof-fg: var(--deep); --yof-soft: #2b1006; --yof-accent: var(--deep); --yof-eyebrow: var(--deep); --yof-rule: rgba(3,8,11,.3); --yof-dot: rgba(3,8,11,.12); --yof-shadow: var(--deep); --yof-bar: rgba(3,8,11,.3); --yof-bar-top: var(--deep); }
+.yof-teal { --yof-bg: #06626a; --yof-fg: var(--ink); --yof-soft: #d3e6e2; --yof-accent: var(--mint); --yof-eyebrow: var(--mint); --yof-rule: rgba(231,244,239,.3); --yof-dot: rgba(231,244,239,.09); --yof-shadow: var(--deep); --yof-bar: rgba(231,244,239,.4); --yof-bar-top: var(--mint); }
+.yof-frame { background-color: var(--yof-bg); background-image: radial-gradient(circle at center, var(--yof-dot) 1.2px, transparent 1.5px); background-size: 9px 9px; color: var(--yof-fg); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; min-width: 0; padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); position: relative; transition: background-color .2s ease-out; width: 100%; }
+.yof-sr { border: 0; clip: rect(0 0 0 0); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; white-space: nowrap; width: 1px; }
+
+/* Where it is in the story, and the way out. */
+.yof-progress { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.yof-progress li { background: var(--yof-fg); flex: 1; height: 3px; opacity: .26; }
+.yof-progress li.is-done, .yof-progress li.is-now { opacity: 1; }
+.yof-bar { align-items: center; display: flex; justify-content: space-between; min-height: 44px; }
+.yof-brand { font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.yof-close { background: transparent; border: 0; color: inherit; font-size: 30px; height: 44px; line-height: 1; margin-right: -12px; padding: 0; width: 44px; }
+.yof-close:focus-visible, .yof-step:focus-visible { outline: 2px solid var(--yof-fg); outline-offset: 2px; }
+
+/* The slide. A tap on it moves on, so it is not something to select text out of. */
+.yof-stage { cursor: pointer; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.yof-slide { display: flex; flex-direction: column; min-height: 100%; }
+.yof-body { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; padding: 14px 0 10px; }
+.yof-eyebrow { color: var(--yof-eyebrow); font-family: var(--font-head); font-size: 12px; font-weight: 800; letter-spacing: .16em; margin: 0; text-transform: uppercase; }
+.yof-headline { display: flex; flex-direction: column; font-weight: 400; gap: 8px; margin: 0; }
+.yof-figure { color: var(--yof-accent); font-family: var(--font-display); font-size: clamp(84px, min(calc(var(--yof-w) * 31), calc(var(--yof-h) * 17)), 148px); letter-spacing: -.01em; line-height: .86; transform-origin: left bottom; }
+.yof-figure small { font-size: .32em; letter-spacing: 0; }
+.yof-title { font-family: var(--font-display); font-size: clamp(24px, calc(var(--yof-w) * 7.4), 33px); letter-spacing: .01em; line-height: 1.06; text-transform: uppercase; }
+.yof-lines { border-left: 3px solid var(--yof-accent); color: var(--yof-soft); display: grid; font-size: 16px; gap: 7px; line-height: 1.35; list-style: none; margin: 4px 0 0; padding: 1px 0 1px 13px; }
+.yof-hint { color: var(--yof-accent); font-family: var(--font-head); font-size: 12px; font-weight: 800; letter-spacing: .14em; margin: 0 0 6px; text-transform: uppercase; }
+
+/* The fish itself: a sticker slapped on the corner of the slide, or the member's own photo. */
+/* (It is tilted, so what is drawn reaches past its own box: the margin under it is that reach,
+   or the slide would scroll by a few pixels for the sake of a fin.) */
+.yof-art { align-self: flex-end; display: block; filter: drop-shadow(6px 7px 0 var(--yof-shadow)); margin: auto -6px 16px 0; pointer-events: none; transform: rotate(-7deg); width: min(calc(var(--yof-w) * 72), 300px, calc(var(--yof-h) * 36)); }
+.yof-body.is-intro .yof-art, .yof-body.is-type .yof-art { width: min(calc(var(--yof-w) * 88), 370px, calc(var(--yof-h) * 44)); }
+.yof-art .fish-illustration { display: block; height: auto; width: 100%; }
+.yof-photo { align-self: center; background: var(--yof-fg); border: 5px solid var(--yof-fg); box-shadow: 7px 8px 0 var(--yof-shadow); display: block; margin: auto 0 14px; transform: rotate(-3deg); width: min(calc(var(--yof-w) * 76), 310px, calc(var(--yof-h) * 38)); }
+.yof-photo img { aspect-ratio: 4 / 3; display: block; object-fit: cover; width: 100%; }
+/* (Beside somebody's face, the photo gives a little.) */
+.yof-body.is-crew .yof-person ~ .yof-photo { width: min(calc(var(--yof-w) * 70), 290px, calc(var(--yof-h) * 25)); }
+/* (Still being fetched: it is there to load, and takes no room until it has.) */
+.yof-photo.is-waiting { border: 0; height: 0; margin: 0; opacity: 0; overflow: hidden; position: absolute; width: 0; }
+.yof-person { align-items: center; display: flex; gap: 12px; margin: 4px 0 0; }
+.yof-person .avatar { border: 2px solid var(--yof-fg); flex: none; font-size: 18px; height: 48px; width: 48px; }
+.yof-person small { color: var(--yof-soft); display: block; font-family: var(--font-head); font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.yof-person strong { display: block; font-family: var(--font-display); font-size: 22px; font-weight: 400; line-height: 1.1; text-transform: uppercase; }
+
+/* Lists: the species caught most, the bests, the boards. Their rows open out with the height. */
+.yof-lineup, .yof-rows { list-style: none; margin: auto 0 0; padding: 0; }
+.yof-lineup li { align-items: center; border-top: 1px solid var(--yof-rule); display: grid; gap: 14px; grid-template-columns: clamp(62px, calc(var(--yof-w) * 23), 98px) minmax(0, 1fr) auto; padding: clamp(3px, calc(var(--yof-h) * .8), 11px) 0; }
+.yof-lineup .fish-illustration { display: block; filter: drop-shadow(2px 3px 0 var(--yof-shadow)); height: clamp(30px, calc(var(--yof-h) * 5.8), 58px); width: 100%; }
+.yof-lineup strong, .yof-rows strong { font-family: var(--font-head); font-size: clamp(15px, calc(var(--yof-w) * 4.5), 18px); font-weight: 800; letter-spacing: .04em; min-width: 0; text-transform: uppercase; }
+.yof-lineup span { color: var(--yof-accent); font-family: var(--font-display); font-size: clamp(22px, calc(var(--yof-w) * 7), 30px); }
+.yof-rows li { align-items: baseline; border-top: 1px solid var(--yof-rule); display: flex; gap: 14px; justify-content: space-between; padding: clamp(9px, calc(var(--yof-h) * 2.1), 19px) 0; }
+.yof-rows span { color: var(--yof-soft); flex: none; font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* Fish by month: a column a month from one baseline, capped in width with air between, the
+   best month the only one in the accent and the only one with its number on it (in the
+   slide's ink, not the column's colour). */
+.yof-chart { margin-top: auto; }
+.yof-columns { column-gap: 2px; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); height: clamp(130px, calc(var(--yof-h) * 32), 280px); }
+.yof-column { align-items: center; display: flex; flex-direction: column; min-width: 0; }
+.yof-plot { align-items: flex-end; border-bottom: 1px solid var(--yof-rule); display: flex; flex: 1; justify-content: center; min-height: 0; padding-top: 28px; width: 100%; }
+.yof-plot i { background: var(--yof-bar); border-radius: 4px 4px 0 0; display: block; position: relative; transform-origin: bottom; width: min(100%, 24px); }
+.yof-column.is-top .yof-plot i { background: var(--yof-bar-top); }
+.yof-plot em { bottom: calc(100% + 5px); color: var(--yof-fg); font-family: var(--font-display); font-size: 19px; font-style: normal; left: 50%; line-height: 1; position: absolute; transform: translateX(-50%); }
+.yof-column b { color: var(--yof-soft); font-family: var(--font-head); font-size: 11px; font-weight: 800; padding-top: 7px; }
+
+/* The Fish Year board, a half of the year to a row: caught is a filled tile, missed a
+   struck-through one, this month an open one with a dashed edge, the months to come faint. A
+   shape each, not a shade alone. */
+.yof-months { display: grid; gap: 8px 6px; grid-template-columns: repeat(6, minmax(0, 1fr)); list-style: none; margin: auto 0 4px; padding: 0; }
+.yof-months li { align-items: center; border: 2px solid var(--yof-fg); display: flex; font-family: var(--font-head); font-size: 13px; font-weight: 800; justify-content: center; letter-spacing: .06em; min-height: clamp(44px, calc(var(--yof-h) * 9), 84px); text-transform: uppercase; }
+.yof-months li.is-caught { background: var(--yof-fg); box-shadow: 3px 4px 0 var(--yof-shadow); color: var(--yof-bg); }
+.yof-months li.is-missed { border-color: var(--yof-rule); color: var(--yof-soft); text-decoration: line-through; text-decoration-thickness: 2px; }
+.yof-months li.is-open { border-style: dashed; }
+.yof-months li.is-ahead { border-color: var(--yof-rule); color: var(--yof-soft); opacity: .6; }
+
+/* The angler type: the name is the figure. */
+.yof-body.is-type .yof-title { color: var(--yof-accent); font-size: clamp(42px, calc(var(--yof-w) * 13.4), 60px); line-height: .98; }
+.yof-body.is-type .yof-lines { font-size: 18px; }
+.yof-body.is-game .yof-figure { font-family: var(--font-pixel); letter-spacing: 0; }
+
+/* The last card: the year in a handful of numbers, on a card of its own made to be kept —
+   the type's fish stuck on its corner, the club's mark at its foot. */
+.yof-body.is-summary { justify-content: center; }
+.yof-card { background-color: var(--cream); background-image: var(--tex-halftone-faint); background-size: 7px 7px; border: 2px solid var(--line); box-shadow: var(--sticker-shadow-lg); display: grid; gap: clamp(6px, calc(var(--yof-h) * 1.2), 10px); padding: clamp(12px, calc(var(--yof-h) * 2.1), 18px) 16px clamp(10px, calc(var(--yof-h) * 1.7), 14px); position: relative; }
+.yof-card .yof-art { margin: 0; position: absolute; right: -14px; top: -34px; width: min(calc(var(--yof-w) * 40), 170px); }
+.yof-card .yof-headline { padding-right: 34%; }
+.yof-card .yof-title { color: var(--mint); font-size: clamp(38px, calc(var(--yof-w) * 12), 54px); line-height: .98; overflow-wrap: anywhere; }
+.yof-type { font-family: var(--font-head); font-size: 14px; font-weight: 800; letter-spacing: .1em; margin: 0; text-transform: uppercase; }
+.yof-stats { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 4px 0 0; }
+.yof-stats div { background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column-reverse; gap: 4px; min-width: 0; padding: clamp(6px, calc(var(--yof-h) * 1.2), 10px) 12px clamp(7px, calc(var(--yof-h) * 1.3), 11px); }
+.yof-stats dd { color: var(--mint); font-family: var(--font-display); font-size: clamp(26px, calc(var(--yof-w) * 8.4), 36px); line-height: 1; margin: 0; overflow-wrap: anywhere; }
+.yof-stats dt { color: var(--yof-soft); font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+.yof-sign { align-items: center; color: var(--yof-soft); display: flex; font-family: var(--font-head); font-size: 11px; font-weight: 800; gap: 8px; letter-spacing: .14em; margin: 4px 0 0; text-transform: uppercase; }
+.yof-sign span { align-items: center; background: var(--mint); color: var(--deep); display: inline-flex; font-size: 10px; height: 22px; justify-content: center; letter-spacing: .06em; width: 22px; }
+.yof-actions { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 0 12px; }
+.yof-actions .button { gap: 10px; justify-content: center; margin: 0; min-height: 48px; padding: 12px 10px; width: 100%; }
+.yof-actions > :not(.button) { grid-column: 1 / -1; }
+.yof-body.is-waiting .yof-actions { grid-template-columns: minmax(0, 1fr); }
+.yof-shared, .yof-wait { color: var(--yof-soft); font-size: 14px; margin: 0; }
+.yof-body.is-waiting { justify-content: center; }
+.yof-body.is-waiting .yof-actions { margin-top: 10px; }
+
+/* Back, where it is, on: the way on is the solid one. */
+.yof-nav { align-items: center; display: flex; justify-content: space-between; min-height: 52px; padding-top: 6px; }
+.yof-step { background: var(--yof-fg); border: 2px solid var(--yof-fg); color: var(--yof-bg); font-size: 26px; height: 46px; line-height: 1; padding: 0 0 4px; width: 46px; }
+.yof-step.is-back { background: transparent; border-color: var(--yof-rule); color: var(--yof-fg); }
+.yof-step:disabled { cursor: default; opacity: .3; }
+.yof-step.is-done { font-family: var(--font-head); font-size: 12px; font-weight: 800; letter-spacing: .12em; padding: 0 18px; text-transform: uppercase; width: auto; }
+.yof-count { font-family: var(--font-head); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: .12em; }
+
+/* A slide's pieces arrive once, in the order they are read. (backwards, not both: nothing is
+   left holding a transform once it has landed.) */
+@keyframes yof-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes yof-slam { 0% { opacity: 0; transform: scale(1.45); } 62% { opacity: 1; transform: scale(.96); } 100% { transform: scale(1); } }
+@keyframes yof-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.yof-slide .yof-eyebrow { animation: yof-rise .28s ease-out backwards; }
+.yof-slide .yof-figure { animation: yof-slam .4s cubic-bezier(.2, .9, .3, 1.2) .06s backwards; }
+.yof-slide .yof-title { animation: yof-rise .3s ease-out .2s backwards; }
+.yof-slide .yof-lines li, .yof-slide .yof-lineup li, .yof-slide .yof-rows li, .yof-slide .yof-stats div, .yof-slide .yof-person, .yof-slide .yof-type { animation: yof-rise .3s ease-out .34s backwards; }
+.yof-slide :is(.yof-lines, .yof-lineup, .yof-rows, .yof-stats) > :nth-child(2) { animation-delay: .44s; }
+.yof-slide :is(.yof-lines, .yof-lineup, .yof-rows, .yof-stats) > :nth-child(3) { animation-delay: .54s; }
+.yof-slide :is(.yof-lines, .yof-lineup, .yof-rows, .yof-stats) > :nth-child(4) { animation-delay: .64s; }
+.yof-slide :is(.yof-lines, .yof-lineup, .yof-rows, .yof-stats) > :nth-child(n + 5) { animation-delay: .74s; }
+.yof-slide .yof-art { animation: sticker-slap .55s ease-out .3s backwards; }
+.yof-slide .yof-photo, .yof-slide .yof-actions, .yof-slide .yof-hint, .yof-slide .yof-sign { animation: yof-rise .36s ease-out .5s backwards; }
+.yof-slide .yof-plot i { animation: yof-grow .42s cubic-bezier(.2, .8, .3, 1) backwards; animation-delay: calc(.3s + var(--i, 0) * 35ms); }
+.yof-slide .yof-months li { animation: yof-rise .24s ease-out backwards; animation-delay: calc(.3s + var(--i, 0) * 35ms); }
+
+/* Home's way into it, through December and January: a mint slab until it has been opened on
+   this device, a quiet line after. */
+.yof-banner { align-items: center; background-color: var(--mint); background-image: radial-gradient(circle at center, rgba(3,8,11,.11) 1.2px, transparent 1.5px); background-size: 9px 9px; border: 2px solid var(--deep); box-shadow: var(--sticker-shadow-lg); color: var(--deep); display: flex; gap: 18px; justify-content: space-between; margin: 30px 0 0; overflow: hidden; padding: 20px 24px; position: relative; transition: transform .15s ease-out, box-shadow .15s ease-out; }
+.yof-banner-words { display: grid; gap: 6px; min-width: 0; }
+.yof-banner-eyebrow { font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.yof-banner strong { font-family: var(--font-display); font-size: clamp(28px, 4.2vw, 44px); font-weight: 400; letter-spacing: .01em; line-height: 1; text-transform: uppercase; }
+.yof-banner-words > span:not([class]) { color: #2a3409; font-size: 15px; line-height: 1.35; }
+.yof-banner-go { font-family: var(--font-head); font-size: 13px; font-weight: 800; letter-spacing: .12em; margin-top: 6px; text-transform: uppercase; }
+.yof-banner em { font-style: normal; }
+.yof-banner .yof-banner-sticker { filter: drop-shadow(5px 6px 0 var(--deep)); flex: none; height: auto; margin: -8px -18px -8px 0; transform: rotate(-7deg); width: clamp(150px, 26vw, 300px); }
+.yof-banner:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+@media (hover: hover) { .yof-banner:hover { box-shadow: 9px 10px 0 var(--deep); transform: translate(-2px, -2px); } }
+.yof-banner.is-seen { background: transparent; border: 1px solid var(--line); box-shadow: none; color: var(--ink); flex-wrap: wrap; gap: 6px 18px; min-height: 48px; padding: 12px 16px; }
+.yof-banner.is-seen strong { font-family: var(--font-head); font-size: 13px; font-weight: 800; letter-spacing: .1em; }
+.yof-banner.is-seen span { color: var(--mint); font-family: var(--font-head); font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+@media (hover: hover) { .yof-banner.is-seen:hover { border-color: var(--mint); box-shadow: none; transform: none; } }
+.profile-year-link { display: block; margin-top: 18px; }
+@media (max-width: 800px) {
+  .yof-banner { margin-top: 22px; padding: 16px 16px 18px; }
+  .yof-banner .yof-banner-sticker { margin-right: -34px; width: 132px; }
+}
+
+@media (max-width: 359px) { .yof-actions { grid-template-columns: minmax(0, 1fr); } }
+/* Where there is room, the slide is a card the shape of a phone, and the page behind it is
+   dark. The slide's units are then the card's: 430px wide, and as tall as the window allows. */
+@media (min-width: 701px) and (min-height: 620px) {
+  .yof { --yof-w: 4.3px; --yof-h: min(8.6px, calc(1vh - .56px)); align-items: center; }
+  .yof-frame { border: 2px solid var(--line); box-shadow: var(--sticker-shadow-lg); height: min(860px, calc(100vh - 56px)); padding: 16px 26px; width: 430px; }
+}
