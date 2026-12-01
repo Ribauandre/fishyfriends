@@ -13,18 +13,22 @@ import { LEVELS, bandOf, changeText, fishingNotes, headline, levelOf, readGauge,
 // River gauges (Plan > Gauges): which of the club's rivers to fish for trout today, and how.
 //
 // Two pages in one component. /gauges is the list: a sentence on how the rivers are running,
-// the average water temperature, and a row a gauge that says four things — which river, how
-// it is running against normal for the date and which way it is going, its flow, and its
-// water temperature where the gauge measures it. /gauges/<station number> is one river: the
-// read in a few words, the numbers behind it, how to fish it, and the chart. A row is the way
-// in and "All rivers" the way back, as with a trip or a tournament, and the two pages share
-// everything that was read, so going in and coming back asks USGS for nothing.
+// the average water temperature, and a row a river. A row says, for the river's gauge, how
+// it is running against normal for the date and which way it is going, where that sits on
+// the flow bar, its flow, and its water temperature where the gauge measures it; a river with
+// more than one gauge has a line of that for each, in the one row, to pick between.
+// /gauges/<station number> is one gauge of one river: the read in a few words, the numbers
+// behind it, how to fish it, and the chart. A row (or a line of it) is the way in and "All
+// rivers" the way back, as with a trip or a tournament, and the two pages share everything
+// that was read, so going in and coming back asks USGS for nothing.
 //
 // (It was a board first: every row also carried a ratio, an arrow and a little three-day line,
 // five count boxes sat over it, and a river opened in place, pushing the rest of the list a
 // screen or two down. The owner found that cluttered and hard to get around — and missed one
 // thing of it when it went, the flow bar: the scale on each row that shows where the river
-// sits against normal. That is back, on every row and on a river's page.)
+// sits against normal. That is back, on every row and on a river's page. The list was then a
+// row a gauge for a few days, a river's two gauges being two rows; the owner wanted them in
+// the one row, picked between, and that is how it is.)
 //
 // The list of gauges is the club's (the river_gauges table: any member adds one). Every
 // reading comes from USGS when the page is opened — nothing is stored — a whole state at a
@@ -126,10 +130,10 @@ function Meter({ meter, far }) {
 const MeterKey = () => <span className="flow-meter-key" aria-hidden="true"><span>¼×</span><span>normal</span><span>4×</span></span>;
 const farOff = (read) => read.level === 'very-high' || read.level === 'very-low';
 
-// One gauge's row in the list: which river (and where on it), how it is running and which
-// way it is going, where that sits against normal on the flow bar, its flow, and its water
-// temperature if the gauge measures it. The whole row is the way into that river's page.
-function RiverRow({ gauge, read, head, shared, onOpen }) {
+// What one gauge says in the list: where on its river it is, how it is running and which way
+// it is going, where that sits against normal on the flow bar, its flow, and its water
+// temperature if the gauge measures it.
+function GaugeCells({ gauge, read, head, shared }) {
   const site = gauge.site_no;
   const heard = head.heard.has(site);
   const flowing = heard && Boolean(read.flow);
@@ -145,19 +149,47 @@ function RiverRow({ gauge, read, head, shared, onOpen }) {
     status = <><span className="river-row-trend is-first">{capital(trend) || 'Reporting'}</span>{why && <><i aria-hidden="true"> · </i><span className="river-row-quiet">{why}</span></>}</>;
   }
   const warm = flowing && (read.band === 'warm' || read.band === 'hot');
-  return <li>
-    <Link id={rowId(site)} className="river-row" to={riverPath(site)} state={{ fromList: true }} onClick={onOpen}>
-      {/* (Where the gauge is always belongs to the row; on a narrow screen it is only shown where a river has more than one.) */}
-      <span className="river-row-name">{gauge.river}{gauge.place && <> <small className={shared ? 'is-needed' : undefined}>{gauge.place}</small></>}</span>
-      <span className="river-row-status">{status}</span>
-      <span className="river-row-meter"><Meter meter={flowing ? read.meter : null} far={flowing && farOff(read)} /></span>
-      {/* (Two columns where there is room for columns; on a narrow screen, one small block at the row's top right, the water under the flow.) */}
-      <span className="river-row-numbers">
-        <span className="river-row-flow">{!heard ? '' : flowing ? <><strong>{formatReading(read.flow.v, METRICS.flow)}</strong> cfs</> : '—'}</span>
-        <span className={warm ? 'river-row-temp is-warm' : 'river-row-temp'}>{heard && read.temp ? <>{formatReading(read.temp.v, METRICS.temp)}&nbsp;°F{warm && <i> {bandOf(read.band).label.toLowerCase()}</i>}</> : ''}</span>
-      </span>
-      <span className="river-row-go" aria-hidden="true">›</span>
-    </Link>
+  return <>
+    {/* (Where the gauge is always belongs to its line; on a narrow screen it is only shown where a river has more than one. A gauge nobody gave a place is told from its river's others by its number.) */}
+    <span className="river-row-place">{gauge.place || (shared ? `USGS ${site}` : '')}</span>
+    <span className="river-row-status">{status}</span>
+    <span className="river-row-meter"><Meter meter={flowing ? read.meter : null} far={flowing && farOff(read)} /></span>
+    {/* (Two columns where there is room for columns; on a narrow screen, one small block at the line's top right, the water under the flow.) */}
+    <span className="river-row-numbers">
+      <span className="river-row-flow">{!heard ? '' : flowing ? <><strong>{formatReading(read.flow.v, METRICS.flow)}</strong> cfs</> : '—'}</span>
+      <span className={warm ? 'river-row-temp is-warm' : 'river-row-temp'}>{heard && read.temp ? <>{formatReading(read.temp.v, METRICS.temp)}&nbsp;°F{warm && <i> {bandOf(read.band).label.toLowerCase()}</i>}</> : ''}</span>
+    </span>
+    <span className="river-row-go" aria-hidden="true">›</span>
+  </>;
+}
+
+// A river's row in the list. A river with one gauge is one row and the whole of it is the way
+// into that river's page. A river with more than one is still one row — its name once, and
+// under it (beside it, where there is room) a line for each of its gauges, each line the way
+// into that gauge's page: the same river can be running two ways at two places, and whoever
+// is reading picks the one they mean to fish. (`gauges` is the ones being shown, which with
+// one way of running picked may be fewer than the river has.)
+function RiverItem({ group, gauges, reads, head, onOpen }) {
+  const shared = group.gauges.length > 1;
+  if (!shared) {
+    const [gauge] = gauges;
+    return <li className="river-item">
+      <Link id={rowId(gauge.site_no)} className="river-row is-whole" to={riverPath(gauge.site_no)} state={{ fromList: true }} onClick={onOpen}>
+        <span className="river-row-name">{group.river}</span>{' '}
+        <span className="river-line"><GaugeCells gauge={gauge} read={reads.get(gauge.site_no)} head={head} shared={false} /></span>
+      </Link>
+    </li>;
+  }
+  // Each line is named for a screen reader by its river and then by what it says: "at Dover"
+  // alone says nothing to somebody going from link to link.
+  const name = `river-name-${group.gauges[0].site_no}`;
+  return <li className="river-item is-shared">
+    <span className="river-row-name" id={name}>{group.river}</span>
+    <span className="river-lines">
+      {gauges.map((gauge) => <Link key={gauge.id} id={rowId(gauge.site_no)} className="river-row river-line" aria-labelledby={`${name} ${rowId(gauge.site_no)}`} to={riverPath(gauge.site_no)} state={{ fromList: true }} onClick={onOpen}>
+        <GaugeCells gauge={gauge} read={reads.get(gauge.site_no)} head={head} shared />
+      </Link>)}
+    </span>
   </li>;
 }
 
@@ -340,7 +372,7 @@ function AddGauge({ defaultState, taken, rivers, onAdded }) {
   }
 
   // A gauge on a river the club already watches goes under that river's name as the club
-  // wrote it, so the two sit together in the list.
+  // wrote it, so it lands in that river's row of the list.
   function pick(gauge) {
     setProblem('');
     const where = gauge.state || state;
@@ -378,7 +410,7 @@ function AddGauge({ defaultState, taken, rivers, onAdded }) {
       })}
     </ul>}
     {draft && <form className="gauge-add-draft" onSubmit={save}>
-      <p className="month-empty">What the club will see for USGS {draft.siteNo}. Gauges with the same river name sit together in the list; change the wording if the survey's is clumsy.</p>
+      <p className="month-empty">What the club will see for USGS {draft.siteNo}. Gauges with the same river name share a row in the list; change the wording if the survey's is clumsy.</p>
       <label>River<input required value={draft.river} maxLength={80} onChange={(event) => setDraft({ ...draft, river: event.target.value })} /></label>
       <label>Where on it<input value={draft.place} maxLength={120} onChange={(event) => setDraft({ ...draft, place: event.target.value })} placeholder="near High Bridge" /></label>
       <div className="form-actions gauge-add-actions">
@@ -733,11 +765,11 @@ export default function RiverGauges({ clock = Date.now }) {
     if (average || counts.reporting > 0) water = [...temperatureText(average), waterNote(average)];
   } else if (head.lost) summary = 'USGS isn\'t answering right now.';
 
-  // A row a gauge, in the club's order, gauges on the same river together. Where one way of
-  // running was picked, only those — unless a new reading has left none running that way.
+  // A row a river, in the club's order, with all of its gauges in it. Where one way of running
+  // was picked, only the gauges running that way (a river keeps its row for as many of them as
+  // it has) — unless a new reading has left none running that way.
   const picked = only && counts && counts.levels[only] > 0 ? only : null;
-  const rows = groups.flatMap((group) => group.gauges.map((gauge) => ({ gauge, shared: group.gauges.length > 1 })));
-  const listed = picked ? rows.filter((row) => reads.get(row.gauge.site_no).level === picked) : rows;
+  const listed = groups.map((group) => ({ group, gauges: picked ? group.gauges.filter((gauge) => reads.get(gauge.site_no).level === picked) : group.gauges })).filter((river) => river.gauges.length > 0);
 
   return <main className="content-shell gauges-page">
     <div className="page-intro">
@@ -756,7 +788,7 @@ export default function RiverGauges({ clock = Date.now }) {
 
     {problem && <p className="form-error gauge-problem" role="alert">{problem}</p>}
 
-    {rows.length > 0 && <>
+    {groups.length > 0 && <>
       {(counts || states.length > 1) && <div className="gauge-tools">
         {counts && <LevelFilter counts={counts} only={picked} onPick={setOnly} />}
         {states.length > 1 && <label className="gauge-state">State<select value={state} onChange={(event) => { setOnly(null); change({ state: event.target.value }); }}>{states.map((code) => <option key={code} value={code}>{stateName(code)}</option>)}</select></label>}
@@ -764,9 +796,9 @@ export default function RiverGauges({ clock = Date.now }) {
 
       <div className="river-list">
         {/* What each column is, where there is room for columns; on a narrow screen only the key to the flow bar is left of it, over the bars. */}
-        <div className="river-list-head" aria-hidden="true"><span>River</span><span>Running</span><MeterKey /><span>Flow</span><span>Water</span><span /></div>
+        <div className="river-list-head" aria-hidden="true"><span>River</span><span className="river-line"><span>Gauge</span><span>Running</span><MeterKey /><span>Flow</span><span>Water</span><span /></span></div>
         <ul aria-label="Rivers">
-          {listed.map((row) => <RiverRow key={row.gauge.id} gauge={row.gauge} read={reads.get(row.gauge.site_no)} head={head} shared={row.shared} onOpen={() => { listScroll.current = window.scrollY; }} />)}
+          {listed.map((river) => <RiverItem key={river.group.key} group={river.group} gauges={river.gauges} reads={reads} head={head} onOpen={() => { listScroll.current = window.scrollY; }} />)}
         </ul>
       </div>
       <p className="gauge-read-at"><span>{head.at ? `Read at ${clockTime(head.at)}` : 'Not read yet'}</span> <button type="button" className="text-link gauge-refresh" disabled={busy} onClick={() => reload(true)}>{busy ? 'Reading...' : 'Refresh'}</button></p>

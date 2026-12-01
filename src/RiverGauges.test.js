@@ -149,12 +149,16 @@ async function open(overrides, at = '/gauges') {
 
 const MIXED = 'A mixed picture for late November: 1 gauge is rising and 1 dropping.';
 const text = (node) => (node ? node.textContent.replace(/ /g, ' ').replace(/\s+/g, ' ').trim() : '');
-// The list. A row is a link, and says: which river and where on it, how it is running (and
-// which way), its flow, its water.
+// The list. A row is a river. Each of a river's gauges is a link in it — the whole row, where
+// the river has one — and says: which river and where on it, how it is running (and which
+// way), its flow, its water.
 const rowOf = (name) => screen.getByRole('link', { name: new RegExp(`^${name}\\b`) });
-const cells = (row) => ['name', 'status', 'flow', 'temp'].map((cell) => text(row.querySelector(`.river-row-${cell}`)));
+const riverOf = (row) => text(row.querySelector('.river-row-name') || row.closest('li').querySelector('.river-row-name'));
+const cells = (row) => [`${riverOf(row)} ${text(row.querySelector('.river-row-place'))}`.trim(), ...['status', 'flow', 'temp'].map((cell) => text(row.querySelector(`.river-row-${cell}`)))];
 const rows = () => [...document.querySelectorAll('.river-row')].map(cells);
 const names = () => rows().map((row) => row[0]);
+// Each river's row, and how many gauges it is showing.
+const riverRows = () => [...document.querySelectorAll('.river-item')].map((item) => [text(item.querySelector('.river-row-name')), item.querySelectorAll('.river-row').length]);
 const filter = () => screen.queryByRole('group', { name: 'Which gauges to show' });
 const chips = () => within(filter()).getAllByRole('button').map(text);
 const chip = (label) => within(filter()).getByRole('button', { name: new RegExp(`^${label} \\d+$`) });
@@ -199,16 +203,51 @@ describe('the list', () => {
     expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('is a row a gauge, in the club\'s order, gauges on the same river together, each the way into its river\'s page', async () => {
+  test('is a row a river, in the club\'s order, a river\'s gauges in its one row, each the way into its own page', async () => {
     await open();
     await screen.findByText(MIXED);
+    // Four rivers, five gauges: the Rockaway's two are two lines of its one row.
+    expect(riverRows()).toEqual([['South Branch Raritan', 1], ['Rockaway River', 2], ['Raritan River', 1], ['Paulins Kill', 1]]);
     expect(names()).toEqual(['South Branch Raritan near High Bridge', 'Rockaway River at Boonton', 'Rockaway River at Dover', 'Raritan River at Manville', 'Paulins Kill at Blairstown']);
     expect(within(screen.getByRole('list', { name: 'Rivers' })).getAllByRole('link').map((row) => row.getAttribute('href'))).toEqual([HIGH_BRIDGE, BOONTON, DOVER, MANVILLE, BLAIRSTOWN]);
-    // Where a gauge is, is part of every row, and marked as needed where its river has another: a narrow screen shows only those.
-    expect([...document.querySelectorAll('.river-row-name small')].map((place) => place.className)).toEqual(['', 'is-needed', 'is-needed', '', '']);
+    // A river with one gauge is one link, the whole row, with its name in it.
+    expect(rowOf('South Branch Raritan')).toHaveClass('is-whole');
+    expect(rowOf('South Branch Raritan').closest('li').querySelectorAll('a')).toHaveLength(1);
+    expect(rowOf('South Branch Raritan').querySelector('.river-row-name')).toHaveTextContent('South Branch Raritan');
+    // A river with two has its name once, and a line for each to pick between: each its own
+    // link, and named for its river as well as its place, so it means something on its own.
+    const rockaway = screen.getByText('Rockaway River').closest('li');
+    expect(rockaway).toHaveClass('is-shared');
+    expect(rockaway.querySelectorAll('.river-row-name')).toHaveLength(1);
+    expect(within(rockaway).getAllByRole('link').map((line) => [line.getAttribute('href'), text(line.querySelector('.river-row-place'))])).toEqual([[BOONTON, 'at Boonton'], [DOVER, 'at Dover']]);
+    expect(screen.getByText('Rockaway River').closest('a')).toBeNull();
+    expect(rowOf('Rockaway River at Boonton')).toHaveAccessibleName('Rockaway River at Boonton Very high rising fast 872 cfs');
+    expect(rowOf('Rockaway River at Dover')).toHaveAccessibleName('Rockaway River at Dover Normal steady 70.0 cfs');
     // Nothing of a river's page is on the list: no chart, no advice.
     expect(screen.queryByRole('slider')).toBeNull();
     expect(screen.queryByText('How to fish it')).toBeNull();
+  });
+
+  test('a gauge nobody gave a place is told from its river\'s others by its number, and a river left with one gauge is one link again', async () => {
+    const club = CLUB.map((entry) => (entry.id === 'g3' ? { ...entry, place: '', added_by: 'me', added_by_name: 'Andre' } : entry));
+    const { auth } = await open({ listRiverGauges: jest.fn().mockResolvedValue(club) });
+    await screen.findByText(MIXED);
+    expect(riverRows()).toContainEqual(['Rockaway River', 2]);
+    expect(names()).toContain('Rockaway River USGS 01379845');
+    expect(rowOf('Rockaway River USGS 01379845')).toHaveAttribute('href', DOVER);
+    expect(rowOf('Rockaway River at Boonton')).toHaveAttribute('href', BOONTON);
+    // Taken off the list, it leaves the Rockaway one gauge: a row like any other one-gauge river's.
+    await openRiver('Rockaway River USGS 01379845', 'Rockaway River');
+    userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    userEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'River gauges' })).toBeInTheDocument();
+    expect(auth.removeRiverGauge).toHaveBeenCalledWith('g3');
+    expect(riverRows()).toEqual([['South Branch Raritan', 1], ['Rockaway River', 1], ['Raritan River', 1], ['Paulins Kill', 1]]);
+    const rockaway = rowOf('Rockaway River');
+    expect(rockaway).toHaveClass('is-whole');
+    expect(rockaway.closest('li')).not.toHaveClass('is-shared');
+    expect(rockaway).toHaveAttribute('href', BOONTON);
+    expect(rockaway.querySelector('.river-row-name')).toHaveTextContent('Rockaway River');
   });
 
   test('a row says how the gauge is running and which way it is going, its flow, and its water where it has a thermometer', async () => {
@@ -368,8 +407,13 @@ describe('the list', () => {
     userEvent.click(chip('Very high'));
     expect(chip('Very high')).toHaveAttribute('aria-pressed', 'true');
     expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
-    // The gauge, not its whole river: Dover is running normal.
+    // The gauge, not its whole river: Dover is running normal, and the Rockaway's row is down to the one line.
     expect(names()).toEqual(['Rockaway River at Boonton']);
+    expect(riverRows()).toEqual([['Rockaway River', 1]]);
+    // It is still a line of its river's row, under the river's name and said to be at Boonton: the row is laid out for the gauges the river has, not the ones showing.
+    expect(rowOf('Rockaway River at Boonton').closest('li')).toHaveClass('is-shared');
+    expect(rowOf('Rockaway River at Boonton').querySelector('.river-row-name')).toBeNull();
+    expect(rowOf('Rockaway River at Boonton').querySelector('.river-row-place')).toHaveTextContent('at Boonton');
     // The same one again puts the rest back; so does All.
     userEvent.click(chip('Very high'));
     expect(names()).toHaveLength(5);
@@ -380,6 +424,7 @@ describe('the list', () => {
     expect(chip('Low')).toHaveAttribute('aria-pressed', 'false');
     userEvent.click(chip('All'));
     expect(names()).toHaveLength(5);
+    expect(riverRows()).toHaveLength(4);
     expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
     // It is a way of looking, and asks USGS nothing.
     expect(asked()).toEqual({ record: 1, daily: 0, measured: 0, normals: 1 });
@@ -1226,7 +1271,7 @@ describe('the club\'s list', () => {
     expect(within(found[0]).queryByRole('button')).toBeNull();
     expect(found[1]).toHaveTextContent('below Reservoir at Boonton · USGS 01381000 · 28.6 cfs now');
     userEvent.click(within(found[1]).getByRole('button', { name: 'Add' }));
-    // "Rockaway river" as USGS had it becomes the club's "Rockaway River", so it sits with the other two.
+    // "Rockaway river" as USGS had it becomes the club's "Rockaway River", so it goes in that river's row with the other two.
     expect(form.getByLabelText('River')).toHaveValue('Rockaway River');
     expect(form.getByLabelText('River')).toHaveAttribute('maxLength', '80');
     expect(form.getByLabelText('Where on it')).toHaveAttribute('maxLength', '120');
@@ -1247,6 +1292,7 @@ describe('the club\'s list', () => {
     await settled();
     await backToTheList();
     expect(names()).toEqual(['South Branch Raritan near High Bridge', 'Rockaway River at Boonton', 'Rockaway River at Dover', 'Rockaway River below the reservoir', 'Raritan River at Manville', 'Paulins Kill at Blairstown']);
+    expect(riverRows()).toEqual([['South Branch Raritan', 1], ['Rockaway River', 3], ['Raritan River', 1], ['Paulins Kill', 1]]);
     expect(cells(rowOf('Rockaway River below the reservoir'))).toEqual(['Rockaway River below the reservoir', '●Normal · steady', '28.6 cfs', '']);
     expect(chips()).toEqual(['All 6', 'Low 1', 'Normal 2', 'High 1', 'Very high 1']);
     expect(chip('All')).toHaveAttribute('aria-pressed', 'true');

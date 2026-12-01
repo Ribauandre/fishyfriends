@@ -305,26 +305,35 @@ button { cursor: pointer; }
 .gauge-state { min-width: 200px; }
 .gauge-custom input { color-scheme: dark; }
 
-/* The list: one card, a row a gauge, and the whole row the way into that river's page. Where
-   there is room, what a row says sits in columns under a heading; on a narrow screen it is
-   three short lines — the river and its flow, how it is running and its water, the flow bar —
-   and all that is left of the heading is the key to the bar. (No column is in ems: the
-   heading's type is smaller than a row's, and its words have to sit over the row's.) */
+/* The list: one card, a row a river. A river with one gauge is one link, the whole row; a
+   river with more than one has its name once and a line for each of its gauges, each line a
+   link of its own. Where there is room the lines are a table under a heading: the heading, a
+   one-gauge row and a several-gauge row are all "the river's name, then its lines", laid out
+   the same way, so every column agrees — and no column is in ems, because the heading's type
+   is smaller than a row's and its words have to sit over the row's. Narrower than that a
+   line is three short rows (see the end of this block). */
 .river-list, .gauge-read, .gauge-chart-card, .gauge-sources { background-color: var(--cream); background-image: var(--tex-halftone-faint); background-size: 7px 7px; border: 2px solid var(--line); box-shadow: var(--sticker-shadow); min-width: 0; }
 .river-list ul { list-style: none; margin: 0; padding: 0; }
-.river-list li + li { border-top: 1px solid var(--line); }
-.river-list-head, .river-row { align-items: baseline; display: grid; gap: 2px 22px; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1.1fr) minmax(110px, .8fr) 100px 120px 12px; padding: 13px 20px; }
-.river-list-head { border-bottom: 1px solid var(--line); color: var(--muted); font-family: var(--font-head); font-size: 10px; font-weight: 800; letter-spacing: .12em; padding-bottom: 9px; padding-top: 11px; text-transform: uppercase; }
-.river-list-head > span:nth-child(4), .river-list-head > span:nth-child(5) { text-align: right; }
+.river-item + .river-item { border-top: 1px solid var(--line); }
+.river-list-head, .river-row.is-whole, .river-item.is-shared { align-items: baseline; column-gap: 22px; display: grid; grid-template-columns: 230px minmax(0, 1fr); padding: 0 20px; }
+.river-line { align-items: baseline; display: grid; gap: 2px 22px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(110px, .8fr) 92px 110px 12px; min-width: 0; padding: 13px 0; }
+.river-list-head { border-bottom: 1px solid var(--line); color: var(--muted); font-family: var(--font-head); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.river-list-head .river-line { padding: 11px 0 9px; }
+.river-list-head .river-line > span:nth-child(4), .river-list-head .river-line > span:nth-child(5) { text-align: right; }
 .river-row { color: inherit; font-size: 14px; line-height: 1.35; transition: background-color .15s ease-out; }
 .river-row:focus-visible { outline: 2px solid var(--mint); outline-offset: -2px; }
 .river-row:active { background-color: rgba(231,244,239,.07); }
 @media (hover: hover) {
   .river-row:hover { background-color: rgba(231,244,239,.04); }
   .river-row:hover .river-row-name { color: var(--mint); }
+  .river-lines .river-row:hover .river-row-place { color: var(--mint); }
 }
-.river-row-name { color: var(--ink); font-family: var(--font-display); font-size: 19px; font-weight: 400; letter-spacing: 0; line-height: 1.15; min-width: 0; text-transform: uppercase; transition: color .15s ease-out; }
-.river-row-name small { color: var(--muted); display: inline-block; font-family: 'Avenir Next', Avenir, 'Helvetica Neue', sans-serif; font-size: 13px; letter-spacing: 0; line-height: 1.3; margin-left: 6px; text-transform: none; }
+.river-row-name { color: var(--ink); font-family: var(--font-display); font-size: 19px; font-weight: 400; letter-spacing: 0; line-height: 1.15; min-width: 0; padding: 13px 0; text-transform: uppercase; transition: color .15s ease-out; }
+/* A river's several lines sit closer together than two rivers do, each a thumb tall, and each
+   lights up to the card's edge when it is the one pointed at. */
+.river-lines { display: block; min-width: 0; padding: 2px 0; }
+.river-lines .river-row { align-content: center; margin: 0 -20px 0 -11px; min-height: 44px; padding: 11px 20px 11px 11px; }
+.river-row-place { color: var(--muted); font-size: 13px; min-width: 0; transition: color .15s ease-out; }
 .river-row-status { color: var(--muted); min-width: 0; }
 .river-row-status > i { font-style: normal; }
 .level-mark { color: var(--ink); font-weight: 700; white-space: nowrap; }
@@ -338,7 +347,11 @@ button { cursor: pointer; }
    middle. Its two bands are one hue in two steps (checked as a ramp against the card: each a
    visible step from the next, the fainter still twice the card's own tone), and the marker
    is the plain ink of a reading — coral only as the arrowhead of a river far off its scale. */
-.river-row-meter { align-self: center; min-width: 0; }
+/* (In the table the bar sits in its line the way a word does — a one-line box, the bar at the
+   middle of the lower-case letters — so where a long place name takes a second line the bar
+   stays level with the first, beside the words it goes with, and not halfway between.) */
+.river-row-meter { min-width: 0; }
+.river-row-meter .flow-meter { display: inline-block; vertical-align: middle; width: 100%; }
 .flow-meter { background: rgba(231,244,239,.07); display: block; height: 10px; position: relative; }
 .flow-meter i { bottom: 0; position: absolute; top: 0; }
 .flow-meter-outer { background: #2c545c; }
@@ -507,27 +520,39 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .gauge-found .button { flex-shrink: 0; margin-top: 0; width: auto; }
 .gauge-found-listed { color: var(--mint); flex-shrink: 0; font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 /* Narrower than there is room for both (a phone, a tablet upright, a small window): a river's
-   read sits above its chart, and a row of the list is three short lines — the river and its
-   flow, then how it is running and its water, then the flow bar. Where the gauge is, is only
-   said where a river has more than one. The numbers' column is one width on every row, so
-   every bar is the same length with normal in the same place all the way down the list, and
-   the key over them is laid out on a row's own columns. */
+   read sits above its chart. */
 @media (max-width: 1000px) {
   .gauge-view { gap: 16px; grid-template-columns: minmax(0, 1fr); }
   .gauge-sources-head { gap: 10px 14px; grid-template-columns: minmax(0, 1fr) 20px; padding: 14px 16px; }
   .gauge-sources-head .expand-icon { grid-column: 2; grid-row: 1; }
   .gauge-sources-line { grid-column: 1 / -1; }
   .gauge-sources-body { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .river-list-head, .river-row { gap: 3px 14px; grid-template-columns: minmax(0, 1fr) 84px 10px; }
+}
+/* Narrower than the table has room for: a line of the list is three short rows — what it is
+   and its flow, how it is running and its water, the flow bar. For a river with one gauge
+   "what it is" is the river; for a river with several, the river's name heads the row and
+   each line under it is headed by where its gauge is. The numbers' column is one width on
+   every line, so every bar is the same length with normal in the same place all the way down
+   the list, and the key over them is laid out on a line's own columns. */
+@media (max-width: 1100px) {
+  .river-list-head, .river-row.is-whole, .river-lines .river-row { column-gap: 14px; display: grid; grid-template-columns: minmax(0, 1fr) 84px 10px; row-gap: 3px; }
   .river-list-head { padding: 8px 14px 7px; }
-  .river-list-head > span { display: none; }
-  .river-list-head > .flow-meter-key { display: flex; grid-column: 1; max-width: 260px; }
-  .river-row { grid-template-areas: "name numbers go" "status numbers go" "meter numbers go"; padding: 11px 14px 13px; }
-  .river-row-name { font-size: 18px; grid-area: name; }
-  .river-row-name small { display: none; }
-  .river-row-name small.is-needed { display: inline-block; }
+  .river-list-head > span, .river-list-head .river-line > span { display: none; }
+  .river-list-head > .river-line { display: contents; }
+  .river-list-head .river-line > .flow-meter-key { display: flex; grid-column: 1; max-width: 260px; }
+  .river-row.is-whole { grid-template-areas: "name numbers go" "status numbers go" "meter numbers go"; padding: 11px 14px 13px; }
+  .river-row.is-whole > .river-line { display: contents; }
+  .river-row.is-whole .river-row-place { display: none; }
+  .river-item.is-shared { display: block; padding: 0; }
+  .river-item.is-shared > .river-row-name { display: block; padding: 11px 14px 1px; }
+  .river-lines { padding: 0; }
+  .river-lines .river-row { align-content: start; grid-template-areas: "place numbers go" "status numbers go" "meter numbers go"; margin: 0; min-height: 0; padding: 5px 14px 13px; }
+  .river-lines .river-row + .river-row { border-top: 1px solid rgba(32,63,69,.6); padding-top: 10px; }
+  .river-row-name { font-size: 18px; grid-area: name; padding: 0; }
+  .river-row-place { font-family: var(--font-head); font-size: 11px; font-weight: 800; grid-area: place; letter-spacing: .1em; line-height: 1.5; text-transform: uppercase; }
   .river-row-status { grid-area: status; }
   .river-row-meter { grid-area: meter; margin-top: 6px; max-width: 260px; }
+  .river-row-meter .flow-meter { display: block; }
   .river-row-numbers { align-content: start; display: grid; gap: 3px; grid-area: numbers; justify-items: end; }
   .river-row-temp { font-size: 12px; }
   .river-row-temp i { display: block; }
