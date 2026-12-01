@@ -2655,3 +2655,161 @@ describe('passkeys: Face ID, Touch ID or a screen lock instead of the password',
     expect(__mock.current.auth.passkey.list).not.toHaveBeenCalled();
   });
 });
+
+describe('a member\'s Year of Fish', () => {
+  // Every query made against a table since the mock was last reset, oldest first.
+  const builders = (table) => __mock.current.from.mock.calls.map(([name], index) => (name === table ? __mock.current.from.mock.results[index].value : null)).filter(Boolean);
+  const WRITES = ['insert', 'update', 'upsert', 'delete'];
+  const board = [
+    { id: 'fy1', user_id: 'user-1', year: 2026, month: 'July', species: 'Fluke / Flounder', caught_at: '2026-07-04', photo_url: '', created_at: '2026-07-04T15:00:00Z' },
+    { id: 'fy2', user_id: 'marta', year: 2026, month: 'July', species: 'Bluefish', caught_at: '2026-07-05', photo_url: '', created_at: '2026-07-05T15:00:00Z' },
+  ];
+  const best = { id: 'pb1', user_id: 'user-1', species: 'Striped Bass', size_label: '34 in', caught_at: '2026-05-09', photo_url: '', created_at: '2026-05-09T15:00:00Z' };
+  const derby = { id: 't1', name: 'Fluke Derby', unit: 'in', starts_on: '2026-06-01', ends_on: '2026-07-31' };
+  const classic = { id: 't2', name: 'Crew Classic', unit: 'in', starts_on: '2026-08-01', ends_on: '2026-08-31' };
+  const entries = [
+    { id: 'e1', tournament_id: 't1', user_id: 'user-1', species: 'Fluke / Flounder', size: 21.5, caught_at: '2026-07-04', photo_url: '', created_at: '2026-07-04T18:00:00Z' },
+    { id: 'e2', tournament_id: 't1', user_id: 'marta', species: 'Fluke / Flounder', size: 23, caught_at: '2026-07-11', photo_url: '', created_at: '2026-07-11T18:00:00Z' },
+  ];
+  const trip = { id: 'trip1', name: 'Montauk Blitz', location: 'Montauk', starts_on: '2026-07-03', ends_on: '2026-07-05', max_spots: null };
+  const attendee = { id: 'a1', trip_id: 'trip1', user_id: 'user-1', angler_name: 'Andre', created_at: '2026-05-01T10:00:00Z' };
+  const tripCatch = { id: 'c1', trip_id: 'trip1', user_id: 'user-1', species: 'Bluefish', length_in: 24, caught_at: '2026-07-05', photo_url: '', created_at: '2026-07-05T17:00:00Z' };
+  const marlin = { id: 'g1', species: 'bluemarlin', rarity: 'legendary', size_in: 132, created_at: '2026-08-01T12:00:00Z' };
+
+  function script() {
+    __mock.setResponse('profiles', { data: [{ id: 'user-1', display_name: 'Andre', avatar_url: '' }, { id: 'marta', display_name: 'Marta', avatar_url: '' }], error: null });
+    __mock.setResponse('fish_year_catches', { data: board, error: null });
+    __mock.setResponse('personal_bests', { data: [best], error: null });
+    __mock.setResponse('tournaments', { data: [derby, classic], error: null });
+    // Asked twice: which tournaments the member is in (one of them last year's), then those boards.
+    __mock.setResponse('tournament_entries', [{ data: [{ id: 'e1', tournament_id: 't1' }, { id: 'e0', tournament_id: 'last-year' }], error: null }, { data: entries, error: null }]);
+    __mock.setResponse('trips', { data: [trip], error: null });
+    __mock.setResponse('trip_attendees', { data: [attendee], error: null });
+    __mock.setResponse('trip_catches', { data: [tripCatch], error: null });
+    __mock.setResponse('waypoints', { data: null, count: 7, error: null });
+    __mock.setResponse('game_catches', { data: [marlin], count: 120, error: null });
+    __mock.setResponse('game_profiles', { data: { derby_wins: ['2026-W31'] }, error: null });
+    // Each of these answers two questions: how many the member gave, and who gave theirs.
+    __mock.setResponse('fish_year_catch_likes', { data: [{ catch_id: 'fy1', user_id: 'marta', created_at: '2026-07-05T09:00:00Z' }], count: 4, error: null });
+    __mock.setResponse('personal_best_likes', { data: [{ personal_best_id: 'pb1', user_id: 'marta', created_at: '2026-05-10T09:00:00Z' }], count: 5, error: null });
+    __mock.setResponse('tournament_entry_likes', { data: [], count: 3, error: null });
+    __mock.setResponse('personal_best_comments', { data: [{ personal_best_id: 'pb1', user_id: 'marta', created_at: '2026-05-10T09:05:00Z' }], error: null });
+    __mock.setResponse('fish_year_catch_comments', { data: [], error: null });
+    __mock.setResponse('tournament_entry_comments', { data: [], error: null });
+  }
+
+  test('reads the member\'s own rows and what hangs off them, and hands them over as the rules take them', async () => {
+    const result = await setupSignedIn();
+    script();
+    const { error, data } = await result.current.getYearReview(2026);
+    expect(error).toBeNull();
+    expect(data.fishYearCatches).toEqual(board);
+    expect(data.personalBests).toEqual([best]);
+    expect(data.tournaments).toEqual([derby, classic]);
+    expect(data.tournamentEntries).toEqual(entries);
+    expect(data.trips).toEqual([trip]);
+    expect(data.tripAttendees).toEqual([attendee]);
+    expect(data.tripCatches).toEqual([tripCatch]);
+    expect(data.profiles.map((row) => row.display_name)).toEqual(['Andre', 'Marta']);
+    expect(data.likesReceived).toEqual([
+      { kind: 'personal_best', targetId: 'pb1', userId: 'marta', createdAt: '2026-05-10T09:00:00Z' },
+      { kind: 'fish_year_catch', targetId: 'fy1', userId: 'marta', createdAt: '2026-07-05T09:00:00Z' },
+    ]);
+    expect(data.commentsReceived).toEqual([{ kind: 'personal_best', targetId: 'pb1', userId: 'marta', createdAt: '2026-05-10T09:05:00Z' }]);
+    expect(data.likesGiven).toBe(12);
+    expect(data.waypoints).toBe(7);
+    expect(data.game).toEqual({ total: 120, notable: [marlin], derbyWins: ['2026-W31'] });
+  });
+
+  test('asks only for the year, only for what is the member\'s, and for a board only where they are on it', async () => {
+    const result = await setupSignedIn();
+    script();
+    await result.current.getYearReview(2026);
+    expect(builders('fish_year_catches').pop().eq.mock.calls).toEqual([['year', 2026]]);
+    expect(builders('personal_bests').pop().eq.mock.calls).toEqual([['user_id', 'user-1']]);
+    const tournaments = builders('tournaments').pop();
+    expect(tournaments.lte.mock.calls).toEqual([['starts_on', '2026-12-31']]);
+    expect(tournaments.gte.mock.calls).toEqual([['ends_on', '2026-01-01']]);
+    const [mine, boards] = builders('tournament_entries').slice(-2);
+    expect(mine.eq.mock.calls).toEqual([['user_id', 'user-1']]);
+    // The derby, which they entered: not the classic they didn't, nor a tournament from another year.
+    expect(boards.in.mock.calls).toEqual([['tournament_id', ['t1']]]);
+    expect(builders('trip_attendees').pop().in.mock.calls).toEqual([['trip_id', ['trip1']]]);
+    expect(builders('trip_catches').pop().eq.mock.calls).toEqual([['user_id', 'user-1']]);
+    // Likes and comments: on the member's own posts, by their ids.
+    expect(builders('fish_year_catch_likes').pop().in.mock.calls).toEqual([['catch_id', ['fy1']]]);
+    expect(builders('personal_best_comments').pop().in.mock.calls).toEqual([['personal_best_id', ['pb1']]]);
+    expect(builders('tournament_entry_likes').pop().in.mock.calls).toEqual([['tournament_entry_id', ['e1']]]);
+  });
+
+  test('counts what could run to thousands of rows where it is, between the year\'s first midnight and the next year\'s', async () => {
+    const result = await setupSignedIn();
+    script();
+    await result.current.getYearReview(2026);
+    const from = new Date(2026, 0, 1).toISOString();
+    const until = new Date(2027, 0, 1).toISOString();
+    const counted = (table, column) => builders(table).find((builder) => builder.select.mock.calls.some(([columns, options]) => columns === column && options?.head === true && options?.count === 'exact'));
+    for (const [table, column] of [['waypoints', 'created_by'], ['game_catches', 'user_id'], ['fish_year_catch_likes', 'user_id'], ['personal_best_likes', 'user_id'], ['tournament_entry_likes', 'user_id']]) {
+      const builder = counted(table, column);
+      expect(builder.eq.mock.calls).toEqual([[column, 'user-1']]);
+      expect(builder.gte.mock.calls).toEqual([['created_at', from]]);
+      expect(builder.lt.mock.calls).toEqual([['created_at', until]]);
+    }
+    // Of the game, only the catches worth naming are fetched.
+    const notable = builders('game_catches').find((builder) => builder.in.mock.calls.length > 0);
+    expect(notable.in.mock.calls).toEqual([['rarity', ['legendary', 'epic']]]);
+    expect(notable.limit.mock.calls).toEqual([[200]]);
+  });
+
+  test('writes nothing: not even the game profile a first visit to the game would make', async () => {
+    const result = await setupSignedIn();
+    script();
+    __mock.setResponse('game_profiles', { data: null, error: null });
+    __mock.current.from.mockClear();
+    const { data } = await result.current.getYearReview(2026);
+    expect(data.game.derbyWins).toEqual([]);
+    const asked = __mock.current.from.mock.results.map((entry) => entry.value);
+    expect(asked.length).toBeGreaterThan(10);
+    for (const builder of asked) for (const write of WRITES) expect(builder[write]).not.toHaveBeenCalled();
+  });
+
+  test('a long list of posts is asked about a piece at a time', async () => {
+    const result = await setupSignedIn();
+    script();
+    const many = Array.from({ length: 170 }, (_, index) => ({ ...board[0], id: `fy-${index}` }));
+    __mock.setResponse('fish_year_catches', { data: many, error: null });
+    await result.current.getYearReview(2026);
+    const asked = builders('fish_year_catch_likes').filter((builder) => builder.in.mock.calls.length > 0).map((builder) => builder.in.mock.calls[0][1].length);
+    expect(asked).toEqual([80, 80, 10]);
+  });
+
+  test('a year with nothing in it comes back empty, not as an error', async () => {
+    const result = await setupSignedIn();
+    for (const table of ['profiles', 'fish_year_catches', 'personal_bests', 'tournaments', 'tournament_entries', 'trips', 'trip_catches']) __mock.setResponse(table, { data: [], error: null });
+    const { error, data } = await result.current.getYearReview(2026);
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ fishYearCatches: [], personalBests: [], tournaments: [], tournamentEntries: [], trips: [], tripAttendees: [], tripCatches: [], likesReceived: [], commentsReceived: [], likesGiven: 0, waypoints: 0, game: { total: 0, notable: [], derbyWins: [] } });
+    // With nothing of theirs to ask about, the second round asks nothing.
+    expect(builders('trip_attendees')).toEqual([]);
+    expect(builders('personal_best_comments')).toEqual([]);
+  });
+
+  test('catches that can\'t be read are an error, never an empty year', async () => {
+    const result = await setupSignedIn();
+    script();
+    __mock.setResponse('fish_year_catches', { data: null, error: { message: 'permission denied for table fish_year_catches' } });
+    const answer = await result.current.getYearReview(2026);
+    expect(answer.error).toEqual({ message: 'permission denied for table fish_year_catches' });
+    expect(answer.data).toBeUndefined();
+  });
+
+  test('a side of the year that can\'t be read costs its slide, not the year', async () => {
+    const result = await setupSignedIn();
+    script();
+    for (const table of ['waypoints', 'game_catches', 'game_profiles', 'fish_year_catch_likes', 'personal_best_likes', 'tournament_entry_likes', 'personal_best_comments']) __mock.setResponse(table, { data: null, count: null, error: { message: 'timeout' } });
+    const { error, data } = await result.current.getYearReview(2026);
+    expect(error).toBeNull();
+    expect(data).toMatchObject({ likesReceived: [], commentsReceived: [], likesGiven: 0, waypoints: 0, game: { total: 0, notable: [], derbyWins: [] } });
+    expect(data.fishYearCatches).toEqual(board);
+  });
+});

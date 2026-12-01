@@ -47,6 +47,13 @@ beforeEach(() => {
   useAuth.mockReturnValue(makeBaseAuth());
 });
 
+
+test('the profile card has the way into the Year of Fish, whatever the time of year', () => {
+  useAuth.mockReturnValue(makeBaseAuth());
+  renderProfile();
+  expect(screen.getByRole('link', { name: /Your Year of Fish/ })).toHaveAttribute('href', '/year-of-fish');
+});
+
 test('submitting a bug report clears the field and shows a thank-you message', async () => {
   const submitBugReport = jest.fn().mockResolvedValue({ error: null, report: { id: 'br-1' } });
   useAuth.mockReturnValue(makeBaseAuth({ submitBugReport }));

@@ -28,6 +28,8 @@ import { rememberReturnTo, takeReturnTo } from './utils/returnTo';
 const GAME_RETRY_KEY = 'game-chunk-retry';
 // Its own chunk, like the game: a page of charts that most visits never open.
 const RiverGauges = React.lazy(() => import('./RiverGauges'));
+// The Year of Fish (a member's year in review) is opened once or twice a year: its own chunk too.
+const YearOfFish = React.lazy(() => import('./YearOfFish'));
 const FishingGame = React.lazy(() => import('./FishingGame').then((module) => {
   try { sessionStorage.removeItem(GAME_RETRY_KEY); } catch { /* storage blocked: nothing to clear */ }
   return module;
@@ -81,6 +83,8 @@ function App() {
       {/* One route for the list and for a river's own page, so what was read from USGS for the one is still there for the other. */}
       <Route path="/gauges/:siteNo?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reading the gauges...</div>}><RiverGauges /></React.Suspense></ProtectedRoute>} />
       <Route path="/fishing-game" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Loading your dock...</div>}><FishingGame /></React.Suspense></ProtectedRoute>} />
+      {/* A member's year in review: the season's own year, or the one the address names. */}
+      <Route path="/year-of-fish/:year?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reeling in your year...</div>}><YearOfFish /></React.Suspense></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
       <Route path="/admin/bugs" element={<Navigate to="/admin" replace />} />
     </Routes></div></div></Router></AuthProvider>

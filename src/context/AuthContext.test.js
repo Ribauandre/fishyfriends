@@ -390,3 +390,10 @@ test('the river gauge list fails closed', async () => {
   expect((await result.current.addRiverGauge({ siteNo: '01396500', river: 'South Branch Raritan', place: 'near High Bridge', state: 'NJ' })).error).toEqual(expect.any(Error));
   expect((await result.current.removeRiverGauge('g1')).error).toEqual(expect.any(Error));
 });
+
+test('a year in review fails closed: no year is made up for nobody', async () => {
+  const result = await setup();
+  const answer = await result.current.getYearReview(2026);
+  expect(answer.error).toEqual(expect.any(Error));
+  expect(answer.data).toBeUndefined();
+});
