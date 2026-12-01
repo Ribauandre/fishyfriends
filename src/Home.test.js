@@ -4,11 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Home from './Home';
 import { useAuth } from './context/AuthContext';
+import { audience } from './test-utils/reviewAudience';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
+// Who the Year of Fish is shown to is a constant in utils/reviewSeason.js; the tests name it.
+jest.mock('./utils/reviewSeason', () => require('./test-utils/reviewAudience').seasonFor());
 
 beforeEach(() => {
   useAuth.mockReturnValue(makeBaseAuth());
+  audience.is('members');
 });
 
 function renderHome() {
@@ -37,6 +41,22 @@ describe('the Year of Fish', () => {
   test('and the rest of the year Home says nothing about it', () => {
     on('2026-09-12');
     expect(screen.queryByRole('link', { name: /Year of Fish/ })).toBeNull();
+  });
+
+  test('while it is the admin\'s preview, only the admin\'s Home has it, and says nobody else\'s does', () => {
+    audience.is('admin');
+    const member = on('2026-12-05');
+    expect(screen.queryByRole('link', { name: /Year of Fish/ })).toBeNull();
+    expect(screen.queryByText(/Preview/)).toBeNull();
+    member.unmount();
+    useAuth.mockReturnValue(makeBaseAuth({ isAdmin: true }));
+    on('2026-12-05');
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ })).toHaveTextContent('Preview · only you can see this');
+  });
+
+  test('opened to the crew, a member\'s Home has it with nothing about a preview', () => {
+    on('2026-12-05');
+    expect(screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ })).not.toHaveTextContent('Preview');
   });
 });
 

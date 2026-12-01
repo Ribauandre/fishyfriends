@@ -5,7 +5,7 @@ import FishIllustration from './components/FishIllustration';
 import Photo from './components/Photo';
 import { localToday } from './components/TripFormModal';
 import { buildYearReview, shareText } from './utils/yearReview';
-import { reviewPath, reviewSeason, reviewYear } from './utils/reviewSeason';
+import { reviewOpenTo, reviewPath, reviewSeason, reviewYear } from './utils/reviewSeason';
 import { rememberYearOfFishSeen } from './components/YearOfFishBanner';
 
 // The Year of Fish: a member's year on the water, told a slide at a time — how many fish, of
@@ -119,7 +119,16 @@ function Slide({ slide }) {
   </div>;
 }
 
-export default function YearOfFish({ today = localToday() }) {
+// The page itself asks who it is open to (utils/reviewSeason.js), not only the links to it:
+// while it is the admin's preview, a member who has the address goes Home, and nothing of
+// their year is read on the way.
+export default function YearOfFish(props) {
+  const { isAdmin } = useAuth();
+  if (!reviewOpenTo({ isAdmin })) return <Navigate to="/home" replace />;
+  return <Story {...props} />;
+}
+
+function Story({ today = localToday() }) {
   const { user, profile, getYearReview } = useAuth();
   const params = useParams();
   const navigate = useNavigate();

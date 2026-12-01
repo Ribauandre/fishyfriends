@@ -6,8 +6,11 @@ import YearOfFish from './YearOfFish';
 import { useAuth } from './context/AuthContext';
 import { ME, YEAR } from './test-utils/yearFixture';
 import { yearOfFishSeen } from './components/YearOfFishBanner';
+import { audience } from './test-utils/reviewAudience';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
+// Who it is shown to is a constant in utils/reviewSeason.js; these name the audience instead.
+jest.mock('./utils/reviewSeason', () => require('./test-utils/reviewAudience').seasonFor());
 
 // What the provider's getYearReview hands over: the fixture's rows, without who is asking and
 // when (the page knows those).
@@ -57,7 +60,8 @@ async function turnTo(number) {
   expect(counter()).toMatch(new RegExp(`^${number} /`));
 }
 
-beforeEach(() => { window.localStorage.clear(); });
+// Opened to the crew, which is where it is headed: the preview has its own tests at the foot.
+beforeEach(() => { window.localStorage.clear(); audience.is('members'); });
 afterEach(() => {
   delete navigator.share;
   delete navigator.clipboard;
@@ -459,5 +463,53 @@ describe('when the year can\'t be read', () => {
     unmount();
     await act(async () => { answer({ error: null, data: ROWS }); });
     await waitFor(() => expect(document.documentElement).not.toHaveClass('yof-open'));
+  });
+});
+
+describe('while it is the admin\'s preview', () => {
+  beforeEach(() => audience.is('admin'));
+
+  test('the admin opens it like anybody will', async () => {
+    const { auth } = await open({ isAdmin: true });
+    await started();
+    expect(auth.getYearReview).toHaveBeenCalledWith(2026);
+    expect(headline()).toBe('2026 Robin, here\'s your year on the water.');
+  });
+
+  test('a member who has the address goes Home, and none of their year is read', async () => {
+    const { auth } = await open({ isAdmin: false }, { from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(where.pathname).toBe('/home');
+    expect(auth.getYearReview).not.toHaveBeenCalled();
+    expect(screen.queryByRole('main')).toBeNull();
+    expect(screen.queryByText('Reeling in your year...')).toBeNull();
+    expect(yearOfFishSeen(ME, 2026)).toBe(false);
+  });
+
+  test('the same for an address that names a year, and for one that names nonsense', async () => {
+    const named = await open({}, { at: '/year-of-fish/2025', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(named.auth.getYearReview).not.toHaveBeenCalled();
+    named.unmount();
+    const nonsense = await open({}, { at: '/year-of-fish/everything', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(where.pathname).toBe('/home');
+    expect(nonsense.auth.getYearReview).not.toHaveBeenCalled();
+  });
+
+  test('going Home replaces the address, so Back doesn\'t bring the member round to it again', async () => {
+    await open({ isAdmin: false }, { at: '/year-of-fish', from: '/profile' });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(where.pathname).toBe('/home');
+    expect(where.state).toBeNull();
+  });
+});
+
+describe('once it is opened to the crew', () => {
+  test('a member who isn\'t the admin opens their own year', async () => {
+    const { auth } = await open({ isAdmin: false });
+    await started();
+    expect(auth.getYearReview).toHaveBeenCalledTimes(1);
+    expect(where.pathname).toBe('/year-of-fish');
   });
 });
