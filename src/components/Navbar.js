@@ -5,6 +5,7 @@ import Photo from './Photo';
 import NotificationBell from './NotificationBell';
 import LogCatchModal from './LogCatchModal';
 import { SECTIONS, destinationFor, pageFor, rememberPage } from '../utils/navSections';
+import { OUT_ARROW } from '../utils/glyphs';
 
 const ICONS = {
   home: <path d="M3 11 12 3.5 21 11M5.5 9v11.5h5v-6h3v6h5V9" />,
@@ -41,7 +42,7 @@ export default function Navbar() {
       <div className="navbar-right">
         <button className="button button-primary nav-log-catch" type="button" data-tour="log-catch-button" onClick={() => setLogging(true)} aria-label="Log a catch"><span aria-hidden="true">＋</span><em>Log a catch</em></button>
         <NotificationBell />
-        <NavLink to="/profile" className="profile-pill" aria-label="Your profile"><span className="avatar">{profile.avatar_url ? <Photo src={profile.avatar_url} alt="" fallback={(profile.display_name || 'N').slice(0, 1).toUpperCase()} /> : (profile.display_name || 'N').slice(0, 1).toUpperCase()}</span><span className="profile-pill-name">{profile.display_name || 'Profile'}</span><span className="profile-pill-arrow">↗</span></NavLink>
+        <NavLink to="/profile" className="profile-pill" aria-label="Your profile"><span className="avatar">{profile.avatar_url ? <Photo src={profile.avatar_url} alt="" fallback={(profile.display_name || 'N').slice(0, 1).toUpperCase()} /> : (profile.display_name || 'N').slice(0, 1).toUpperCase()}</span><span className="profile-pill-name">{profile.display_name || 'Profile'}</span><span className="profile-pill-arrow">{OUT_ARROW}</span></NavLink>
       </div>
       {logging && <LogCatchModal onClose={() => setLogging(false)} />}
     </header>

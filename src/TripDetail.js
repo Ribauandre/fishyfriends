@@ -9,6 +9,7 @@ import TripShare from './components/TripShare';
 import PayOptions from './components/PayOptions';
 import speciesIcon from './utils/speciesOptions';
 import { balances, breakdown, formatCents, parseDollars, perPersonCents, rsvpClosed, settleUp, splitRoster, totalCents } from './utils/tripMath';
+import { OUT_ARROW } from './utils/glyphs';
 
 // The listing link is whatever the trip's row holds, and the row is written through the
 // API, not only through the form that checks it. So it is only ever a link when it is a
@@ -211,7 +212,7 @@ export default function TripDetail() {
         {trip.accommodation || trip.accommodation_url
           ? <p className="trip-accommodation">
             {trip.accommodation || 'Booking'}
-            {webAddress(trip.accommodation_url) && <> · <a className="text-link" href={webAddress(trip.accommodation_url)} target="_blank" rel="noopener noreferrer">View listing ↗</a></>}
+            {webAddress(trip.accommodation_url) && <> · <a className="text-link" href={webAddress(trip.accommodation_url)} target="_blank" rel="noopener noreferrer">View listing {OUT_ARROW}</a></>}
           </p>
           : <p className="muted-label">Not booked yet.</p>}
         {trip.notes && <><h3 className="trip-subheading">Notes</h3><p className="trip-notes">{trip.notes}</p></>}

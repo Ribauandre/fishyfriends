@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import YearOfFish from './YearOfFish';
 import { useAuth } from './context/AuthContext';
-import { ME, YEAR } from './test-utils/yearFixture';
+import { ME, YEAR, fy } from './test-utils/yearFixture';
 import { yearOfFishSeen } from './components/YearOfFishBanner';
 import { audience } from './test-utils/reviewAudience';
 
@@ -222,6 +222,25 @@ describe('what the slides show', () => {
     await turnTo(3);
     expect([...document.querySelectorAll('.yof-lineup li')].map(text)).toEqual(['Fluke / Flounder×4', 'Striped Bass×3', 'Bluefish×2', 'Brown Trout×2', 'Yellow Perch×2']);
     expect(document.querySelectorAll('.yof-lineup img')).toHaveLength(5);
+    // How many more there were is said under the list, not under the count at the top (where
+    // "6 different species. And 1 more besides." would read as seven).
+    expect(lines()).toEqual([]);
+    const more = document.querySelector('.yof-more');
+    expect(text(more)).toBe('And 1 more besides.');
+    expect(document.querySelector('.yof-lineup').compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A lineup of five is its own picture: no big fish over it.
+    expect(document.querySelector('.yof-art')).toBeNull();
+  });
+
+  test('a short lineup has the fish caught most drawn over it, so the slide isn\'t left empty', async () => {
+    const two = [fy('a', ME, 'May', 'Striped Bass', '2026-05-09'), fy('b', ME, 'June', 'Striped Bass', '2026-06-13'), fy('c', ME, 'July', 'Bluefish', '2026-07-04')];
+    await open({ getYearReview: jest.fn().mockResolvedValue({ error: null, data: { ...NOTHING, fishYearCatches: two } }) });
+    await turnTo(3);
+    expect([...document.querySelectorAll('.yof-lineup li')].map(text)).toEqual(['Striped Bass×2', 'Bluefish×1']);
+    const fish = document.querySelector('.yof-art.is-spare img');
+    expect(fish).toHaveAttribute('data-species', 'stripedbass');
+    expect(document.querySelector('.yof-art')).toHaveAttribute('aria-hidden', 'true');
+    expect(document.querySelector('.yof-more')).toBeNull();
   });
 
   test('fish by month as columns, with the same numbers as a list for anybody not looking', async () => {
@@ -253,11 +272,11 @@ describe('what the slides show', () => {
     expect(headline()).toBe('34 in Striped bass.');
     const photo = screen.getByRole('img', { name: 'Your striped bass' });
     expect(photo).toHaveAttribute('src', expect.stringMatching(/personal-bests\/me\/striper\.jpg$/));
-    expect(photo.closest('.yof-photo')).toHaveClass('is-waiting');
-    expect(document.querySelector('.yof-art')).toBeInTheDocument();
+    expect(photo.closest('.yof-shot')).toHaveClass('is-waiting');
+    expect(document.querySelector('.yof-art img')).toHaveAttribute('data-species', 'stripedbass');
     // Once it has loaded it is the picture, in its frame, and the sticker steps aside.
     fireEvent.load(photo);
-    expect(photo.closest('.yof-photo')).not.toHaveClass('is-waiting');
+    expect(photo.closest('.yof-shot')).not.toHaveClass('is-waiting');
     expect(document.querySelector('.yof-art')).toBeNull();
   });
 
@@ -265,9 +284,35 @@ describe('what the slides show', () => {
     await open();
     await turnTo(7);
     expect([...document.querySelectorAll('.yof-rows li')].map(text)).toEqual(['Brown Trout19"', 'Striped Bass34 in · 14 lb', 'Tautog18 in']);
+    // A list this short has its fish drawn over it (the first best's), for the eye only.
+    expect(document.querySelector('.yof-art.is-spare img')).toHaveAttribute('data-species', 'browntrout');
+    expect(document.querySelector('.yof-art').compareDocumentPosition(document.querySelector('.yof-rows')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     userEvent.click(next());
     expect(headline()).toBe('1st in Striper Showdown. You won it.');
     expect([...document.querySelectorAll('.yof-rows li')].map(text)).toEqual(['Fluke Derby2nd of 3 · 21.5 in', 'Striper Showdown1st of 3 · 14 lb', 'Winter Perch Classic2nd of 2 · 11 in']);
+    expect(document.querySelector('.yof-art.is-spare img')).toHaveAttribute('data-species', 'stripedbass');
+  });
+
+  test('one personal best is a fish and its row, not a row at the foot of an empty slide', async () => {
+    const one = [{ id: 'pb-1', user_id: ME, species: 'Largemouth Bass', size_label: '2.8lbs', caught_at: '2026-08-02', photo_url: '', created_at: '2026-08-02T20:00:00Z' }];
+    await open({ getYearReview: jest.fn().mockResolvedValue({ error: null, data: { ...NOTHING, personalBests: one } }) });
+    await started();
+    for (let turned = 0; turned < 8 && !/new personal best/.test(headline()); turned += 1) userEvent.click(next());
+    expect(headline()).toBe('1 new personal best.');
+    expect([...document.querySelectorAll('.yof-rows li')].map(text)).toEqual(['Largemouth Bass2.8lbs']);
+    expect(document.querySelector('.yof-art.is-spare img')).toHaveAttribute('data-species', 'largemouth');
+  });
+
+  test('a long list is its own picture, with what was left off said under it', async () => {
+    const many = ['Striped Bass', 'Bluefish', 'Tautog', 'Brown Trout', 'Yellow Perch', 'Fluke / Flounder', 'Bluegill'].map((species, index) => ({ id: `pb-${index}`, user_id: ME, species, size_label: '20 in', caught_at: `2026-0${index + 1}-10`, photo_url: '', created_at: `2026-0${index + 1}-10T12:00:00Z` }));
+    await open({ getYearReview: jest.fn().mockResolvedValue({ error: null, data: { ...NOTHING, personalBests: many } }) });
+    await started();
+    for (let turned = 0; turned < 8 && !/new personal bests/.test(headline()); turned += 1) userEvent.click(next());
+    expect(headline()).toBe('7 new personal bests.');
+    expect(document.querySelectorAll('.yof-rows li')).toHaveLength(5);
+    expect(lines()).toEqual([]);
+    expect(text(document.querySelector('.yof-more'))).toBe('And 2 more.');
+    expect(document.querySelector('.yof-art')).toBeNull();
   });
 
   test('who came on the most trips, and who liked the most catches, as people', async () => {
@@ -295,6 +340,29 @@ describe('what the slides show', () => {
     const stats = [...document.querySelectorAll('.yof-stats div')].map((tile) => [text(tile.querySelector('dd')), text(tile.querySelector('dt'))]);
     expect(stats).toEqual([['14', 'fish'], ['6', 'species'], ['10/12', 'months'], ['34 in', 'striped bass'], ['1st', 'best finish'], ['2', 'trips']]);
     expect(text(document.querySelector('.yof-eyebrow'))).toBe('2026 · YEAR OF FISH');
+    // The type's fish is stuck on the card's corner (its own class: it is placed on the card,
+    // not fitted into the slide), and the card is told how many rows of numbers it has.
+    expect(document.querySelector('.yof-card-fish img')).toHaveAttribute('data-species', 'shark');
+    expect(document.querySelector('.yof-card-fish')).toHaveAttribute('aria-hidden', 'true');
+    expect(document.querySelector('.yof-card').style.getPropertyValue('--rows')).toBe('3');
+    expect(document.querySelector('.yof-card .yof-art')).toBeNull();
+  });
+
+  test('the arrow on Share is drawn, not typed: a phone may swap the character for an emoji', async () => {
+    await open();
+    await turnTo(13);
+    const share = screen.getByRole('button', { name: 'Share it' });
+    expect(share.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(share.textContent).not.toMatch(/\u2197/);
+  });
+
+  test('every other sticker is a picture for the eye, sized by the room it is given', async () => {
+    await open();
+    await turnTo(2);
+    const art = document.querySelector('.yof-art');
+    expect(art).toHaveAttribute('aria-hidden', 'true');
+    expect(art).not.toHaveClass('is-spare');
+    expect(art.querySelectorAll('img')).toHaveLength(1);
   });
 });
 

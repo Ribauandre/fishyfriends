@@ -424,11 +424,13 @@ function slidesFor(review) {
     if (topSpecies) {
       const speciesLines = [];
       if (species.count >= 2 && topSpecies.count >= 2 && topSpecies.count / catches.total >= 0.4) speciesLines.push(`Mostly ${plainSpecies(topSpecies.name)}: ${count(topSpecies.count)} of your ${count(catches.total)}.`);
-      if (species.count > 5) speciesLines.push(`And ${count(species.count - 5)} more besides.`);
+      // The five caught most are drawn, and how many more there were is said under them
+      // (`more`), never under the count: "9 different species. And 4 more besides." read as
+      // thirteen. `icon` is the fish the page draws big where the lineup is a short one.
       slides.push({
         key: 'species', theme: 'teal', eyebrow: 'THE LINEUP', figure: count(species.count),
         title: species.count === 1 ? `species: ${plainSpecies(topSpecies.name)}. You know what you like.` : 'different species.',
-        lines: speciesLines, species: species.top.slice(0, 5),
+        lines: speciesLines, species: species.top.slice(0, 5), more: species.count > 5 ? `And ${count(species.count - 5)} more besides.` : '', icon: topSpecies.icon,
       });
     }
 
@@ -472,7 +474,7 @@ function slidesFor(review) {
   if (bests.length > 0) {
     slides.push({
       key: 'bests', theme: 'mint', eyebrow: 'PERSONAL BESTS', figure: count(bests.length), title: `new personal ${plural(bests.length, 'best')}.`,
-      lines: bests.length > 5 ? [`And ${count(bests.length - 5)} more.`] : [],
+      lines: [], more: bests.length > 5 ? `And ${count(bests.length - 5)} more.` : '', icon: speciesIcon(bests[0].species),
       list: bests.slice(0, 5).map((best) => ({ id: best.id, label: best.species, detail: best.sizeLabel || (best.date ? shortDate(best.date) : '') })),
     });
   }
@@ -489,7 +491,7 @@ function slidesFor(review) {
     if (tournaments.wins >= 2) lines.push(`${count(tournaments.wins)} wins. Somebody stop you.`);
     if (tournaments.best && tournaments.running.length) lines.push(`${tournaments.running[0].name} is still going: you're ${ordinal(tournaments.running[0].place)} right now.`);
     slides.push({
-      key: 'tournaments', theme: 'teal', eyebrow: 'TOURNAMENTS', figure: ordinal(headline.place), title, lines,
+      key: 'tournaments', theme: 'teal', eyebrow: 'TOURNAMENTS', figure: ordinal(headline.place), title, lines, more: '', icon: speciesIcon(headline.species),
       list: tournaments.results.slice(-4).map((result) => ({ id: result.id, label: result.name, detail: `${ordinal(result.place)} of ${result.anglers} · ${sized(result.size)} ${result.unit}` })),
     });
   }

@@ -6,6 +6,7 @@ import LogCatchModal from './components/LogCatchModal';
 import { FISH_YEAR } from './constants';
 import { MONTHS } from './utils/catchDestinations';
 import { bestStreak, currentStreak } from './utils/fishYearStreak';
+import { OUT_ARROW } from './utils/glyphs';
 
 const yearMonths = MONTHS;
 
@@ -41,7 +42,7 @@ function FishYearRecap({ catches, userId, monthsCaught, longestStreak }) {
   return <section className="table-card fish-year-recap">
     <div className="section-heading">
       <div><span className="eyebrow">YOUR SEASON</span><h2>{FISH_YEAR} recap</h2></div>
-      <button className="button button-quiet" type="button" onClick={handleShare}>{shared ? 'Copied!' : 'Share'} <span>↗</span></button>
+      <button className="button button-quiet" type="button" onClick={handleShare}>{shared ? 'Copied!' : 'Share'} <span>{OUT_ARROW}</span></button>
     </div>
     <div className="participant-summary">
       <div><strong>{monthsCaught}</strong><span>months caught</span></div>
