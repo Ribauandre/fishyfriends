@@ -2387,17 +2387,23 @@ html.yof-open, html.yof-open body { overflow: hidden; }
 /* The last card: the year in a handful of numbers, on a card of its own made to be kept —
    the type's fish stuck on its corner, the club's mark at its foot. */
 .yof-body.is-summary { justify-content: center; }
-/* (It grows with the slide, to a point that goes by how many rows of numbers it has, and the
-   numbers' tiles take the growth. Its fish is stuck on its corner and rides over the top edge
-   by exactly the room the card leaves above itself, --lift, so it is never cut off there.) */
-.yof-card { background-color: var(--cream); background-image: var(--tex-halftone-faint); background-size: 7px 7px; border: 2px solid var(--line); box-shadow: var(--sticker-shadow-lg); display: flex; flex: 1 1 auto; flex-direction: column; gap: clamp(6px, calc(var(--yof-h) * 1.2), 12px); --lift: clamp(6px, calc(var(--yof-h) * 7 - 34px), 40px); margin-top: var(--lift); max-height: calc(214px + var(--rows, 3) * 118px); padding: clamp(12px, calc(var(--yof-h) * 2.1), 20px) 16px clamp(10px, calc(var(--yof-h) * 1.7), 16px); position: relative; }
-.yof-card-fish { filter: drop-shadow(5px 6px 0 var(--yof-shadow)); pointer-events: none; position: absolute; right: 8px; top: calc(var(--lift) * -1); transform: rotate(-7deg); width: min(calc(var(--yof-w) * 42), 190px, calc(var(--yof-h) * 30 - 60px)); }
+/* (It is as tall as what is on it, and what is on it grows with the slide: the numbers' tiles
+   are taller on a taller screen. It is never held to a height of its own — a long name on a
+   year with one row of numbers would have run out of the bottom of it. Its fish is stuck on
+   its corner and rides over the top edge by exactly the room the card leaves above itself,
+   --lift, so it is never cut off there.) */
+.yof-card { background-color: var(--cream); background-image: var(--tex-halftone-faint); background-size: 7px 7px; border: 2px solid var(--line); box-shadow: var(--sticker-shadow-lg); display: flex; flex: none; flex-direction: column; gap: clamp(6px, calc(var(--yof-h) * 1.2), 12px); --fish: min(calc(var(--yof-w) * 42), 190px, calc(var(--yof-h) * 30 - 60px)); --lift: clamp(6px, calc(var(--yof-h) * 7 - 34px), 40px); margin-top: var(--lift); padding: clamp(12px, calc(var(--yof-h) * 2.1), 20px) 16px clamp(10px, calc(var(--yof-h) * 1.7), 16px); position: relative; }
+.yof-card-fish { filter: drop-shadow(5px 6px 0 var(--yof-shadow)); pointer-events: none; position: absolute; right: 8px; top: calc(var(--lift) * -1); transform: rotate(-7deg); width: var(--fish); }
 .yof-card-fish .fish-illustration { display: block; height: auto; max-height: calc(var(--yof-h) * 13); object-position: right center; width: 100%; }
-.yof-card .yof-headline { padding-right: 36%; }
-.yof-card .yof-title { color: var(--mint); font-size: clamp(38px, calc(var(--yof-w) * 12), 56px); line-height: .98; overflow-wrap: anywhere; }
+/* (The name keeps to the left of the fish, whatever the name: its column is the card less the
+   fish, and a name whose longest word wouldn't fit that column at full size is set smaller
+   until it does — --len is that word's length, and half an em is a letter of this face. Only
+   a word too long even for that is broken.) */
+.yof-card .yof-headline { padding-right: calc(var(--fish) + 4px); }
+.yof-card .yof-title { color: var(--mint); font-size: max(22px, min(clamp(38px, calc(var(--yof-w) * 12), 56px), calc((var(--yof-w) * 100 - 100px - var(--fish)) / (var(--len, 5) * .5)))); line-height: .98; overflow-wrap: anywhere; }
 .yof-type { font-family: var(--font-head); font-size: 14px; font-weight: 800; letter-spacing: .1em; margin: 0; text-transform: uppercase; }
-.yof-stats { display: grid; flex: 1 1 auto; gap: 8px; grid-auto-rows: minmax(min-content, 1fr); grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 4px 0 0; }
-.yof-stats div { background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column-reverse; gap: 4px; justify-content: center; min-width: 0; padding: clamp(6px, calc(var(--yof-h) * 1.2), 10px) 12px clamp(7px, calc(var(--yof-h) * 1.3), 11px); }
+.yof-stats { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 4px 0 0; }
+.yof-stats div { background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column-reverse; gap: 4px; justify-content: center; min-height: clamp(56px, calc(var(--yof-h) * 15 - 36px), 116px); min-width: 0; padding: clamp(6px, calc(var(--yof-h) * 1.2), 10px) 12px clamp(7px, calc(var(--yof-h) * 1.3), 11px); }
 .yof-stats dd { color: var(--mint); font-family: var(--font-display); font-size: clamp(26px, calc(var(--yof-w) * 8.4), 40px); line-height: 1; margin: 0; overflow-wrap: anywhere; }
 .yof-stats dt { color: var(--yof-soft); font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 .yof-sign { align-items: center; color: var(--yof-soft); display: flex; font-family: var(--font-head); font-size: 11px; font-weight: 800; gap: 8px; letter-spacing: .14em; margin: 4px 0 0; text-transform: uppercase; }
