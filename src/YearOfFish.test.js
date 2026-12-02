@@ -341,11 +341,21 @@ describe('what the slides show', () => {
     expect(stats).toEqual([['14', 'fish'], ['6', 'species'], ['10/12', 'months'], ['34 in', 'striped bass'], ['1st', 'best finish'], ['2', 'trips']]);
     expect(text(document.querySelector('.yof-eyebrow'))).toBe('2026 · YEAR OF FISH');
     // The type's fish is stuck on the card's corner (its own class: it is placed on the card,
-    // not fitted into the slide), and the card is told how many rows of numbers it has.
+    // not fitted into the slide).
     expect(document.querySelector('.yof-card-fish img')).toHaveAttribute('data-species', 'shark');
     expect(document.querySelector('.yof-card-fish')).toHaveAttribute('aria-hidden', 'true');
-    expect(document.querySelector('.yof-card').style.getPropertyValue('--rows')).toBe('3');
     expect(document.querySelector('.yof-card .yof-art')).toBeNull();
+    // The card is told how long the name's longest word is (a short one counts as five), so a
+    // long name is set smaller beside the fish instead of running under it.
+    expect(document.querySelector('.yof-card').style.getPropertyValue('--len')).toBe('5');
+  });
+
+  test('a long name tells the card how long its longest word is', async () => {
+    // (The card is signed with the first name, as the story's first slide is addressed.)
+    await open({ profile: { display_name: 'Christopher Montgomery' } });
+    await turnTo(13);
+    expect(headline()).toBe('Christopher');
+    expect(document.querySelector('.yof-card').style.getPropertyValue('--len')).toBe('11');
   });
 
   test('the arrow on Share is drawn, not typed: a phone may swap the character for an emoji', async () => {

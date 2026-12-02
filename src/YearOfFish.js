@@ -126,8 +126,11 @@ function Picture({ slide }) {
 
 // The last slide is a card to keep: the year in a handful of numbers, made to be a screenshot.
 function Keepsake({ slide }) {
+  // The name sits beside the card's fish, so the stylesheet is told how long its longest word
+  // is and sets a long one smaller, rather than run it under the fish or break it in two.
+  const longest = Math.max(5, ...String(slide.title).split(/\s+/).map((word) => word.length));
   return <div className="yof-body is-summary">
-    <div className="yof-card" style={{ '--rows': Math.ceil(slide.stats.length / 2) }}>
+    <div className="yof-card" style={{ '--len': longest }}>
       <span className="yof-card-fish" aria-hidden="true"><FishIllustration species={slide.icon} /></span>
       <p className="yof-eyebrow">{slide.eyebrow}</p>
       <h2 className="yof-headline"><span className="yof-title">{slide.title}</span></h2>
