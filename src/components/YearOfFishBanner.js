@@ -21,9 +21,9 @@ export const FROM_APP = { fromApp: true };
 
 // While the Year of Fish is a preview (REVIEW_AUDIENCE in utils/reviewSeason.js) its ways in
 // say so: the admin is the only one looking at them, and should know the crew isn't.
-export function PreviewTag({ className = '' }) {
+export function PreviewTag() {
   if (!reviewIsPreview()) return null;
-  return <span className={`yof-preview-tag ${className}`.trim()}>Preview · only you can see this</span>;
+  return <span className="yof-preview-tag">Preview · only you can see this</span>;
 }
 
 // Home's way into the Year of Fish (src/YearOfFish.js), there through December and January

@@ -583,6 +583,78 @@ describe('while it is the admin\'s preview', () => {
   });
 });
 
+describe('out of its season', () => {
+  // (The owner: "let's just leave it special to this time of year". It used to be there all
+  // year, a link on Profile that opened the year so far.)
+  test('its address goes Home, and none of the year is read', async () => {
+    for (const today of ['2027-02-01', '2026-06-15', '2026-11-30']) {
+      const { auth, unmount } = await open({}, { today, from: null });
+      expect(await screen.findByText('Home page')).toBeInTheDocument();
+      expect(where.pathname).toBe('/home');
+      expect(auth.getYearReview).not.toHaveBeenCalled();
+      expect(screen.queryByRole('main')).toBeNull();
+      unmount();
+    }
+  });
+
+  test('so does an address that names a year, and for the admin as for anybody', async () => {
+    const named = await open({}, { at: '/year-of-fish/2026', today: '2027-03-10', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(named.auth.getYearReview).not.toHaveBeenCalled();
+    named.unmount();
+    const admin = await open({ isAdmin: true }, { today: '2027-03-10', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(admin.auth.getYearReview).not.toHaveBeenCalled();
+  });
+
+  test('the last day of January is still in, and the first of February is not', async () => {
+    const last = await open({}, { today: '2027-01-31' });
+    await started();
+    expect(last.auth.getYearReview).toHaveBeenCalledWith(2026);
+    last.unmount();
+    const after = await open({}, { today: '2027-02-01', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(after.auth.getYearReview).not.toHaveBeenCalled();
+  });
+
+  // Whether it is in season is asked once, of the day it is opened on. (In the app nobody
+  // hands the page a date: the calendar turns, and the provider renders it again.)
+  test('a story that is open as the season runs out stays open, and stays the year it was', async () => {
+    const auth = makeBaseAuth();
+    useAuth.mockReturnValue(auth);
+    const page = (today) => <MemoryRouter initialEntries={['/year-of-fish']}>
+      <Browser />
+      <Routes>
+        <Route path="/home" element={<p>Home page</p>} />
+        <Route path="/year-of-fish/:year?" element={<YearOfFish today={today} />} />
+      </Routes>
+    </MemoryRouter>;
+    const view = render(page('2027-01-31'));
+    await started();
+    userEvent.click(next());
+    const before = { slide: counter(), words: headline() };
+    view.rerender(page('2027-02-01'));
+    expect(screen.queryByText('Home page')).toBeNull();
+    expect(where.pathname).toBe('/year-of-fish');
+    // Still the slide they were on, of the year that just ended: not sent Home, and not handed
+    // a day-old 2027 in its place.
+    expect({ slide: counter(), words: headline() }).toEqual(before);
+    expect(auth.getYearReview).toHaveBeenCalledTimes(1);
+    expect(auth.getYearReview).toHaveBeenCalledWith(2026);
+  });
+
+  test('under a preview the admin can still open it by its address, to look before the season; nobody else can', async () => {
+    audience.is('admin');
+    const admin = await open({ isAdmin: true }, { today: '2026-11-20', from: null });
+    await started();
+    expect(admin.auth.getYearReview).toHaveBeenCalledWith(2026);
+    admin.unmount();
+    const member = await open({ isAdmin: false }, { today: '2026-11-20', from: null });
+    expect(await screen.findByText('Home page')).toBeInTheDocument();
+    expect(member.auth.getYearReview).not.toHaveBeenCalled();
+  });
+});
+
 describe('once it is opened to the crew', () => {
   test('a member who isn\'t the admin opens their own year', async () => {
     const { auth } = await open({ isAdmin: false });
