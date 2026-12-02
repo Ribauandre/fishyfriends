@@ -37,6 +37,13 @@ const NAUTICAL_OVERLAY_TILES = 'https://tiles.openseamap.org/seamark/{z}/{x}/{y}
 const DEFAULT_CENTER = [39.5, -98.35];
 const DEFAULT_ZOOM = 4;
 
+// The two layers every map in the app is drawn with (a catch's spot caught is the other one:
+// components/SpotMap.js). Both hosts are in the page's Content-Security-Policy.
+export function addMapLayers(map) {
+  L.tileLayer(BASE_TILES, { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, className: 'waypoint-base-tiles' }).addTo(map);
+  L.tileLayer(NAUTICAL_OVERLAY_TILES, { attribution: 'Seamarks: OpenSeaMap', maxZoom: 18 }).addTo(map);
+}
+
 // A thin imperative wrapper, not react-leaflet: Leaflet owns a real DOM node it mutates
 // directly, so this component's job is just to keep that instance's markers in sync with
 // `waypoints` and to relay a click back out — everything else about the map lives outside
@@ -51,8 +58,7 @@ export default function WaypointLeafletMap({ waypoints, onMapClick, addingMode }
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = L.map(containerRef.current, { center: DEFAULT_CENTER, zoom: DEFAULT_ZOOM });
-    L.tileLayer(BASE_TILES, { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19, className: 'waypoint-base-tiles' }).addTo(map);
-    L.tileLayer(NAUTICAL_OVERLAY_TILES, { attribution: 'Seamarks: OpenSeaMap', maxZoom: 18 }).addTo(map);
+    addMapLayers(map);
     map.on('click', (event) => onMapClickRef.current?.(event.latlng.lat, event.latlng.lng));
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };

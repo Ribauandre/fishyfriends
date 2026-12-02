@@ -193,3 +193,44 @@ test('also passes a ?comment= query param through so the specific comment is hig
   await waitFor(() => expect(screen.getByText('Huge!').closest('.comment-row')).toHaveClass('is-shared-highlight'));
   expect(screen.getByText('Great catch!').closest('.comment-row')).not.toHaveClass('is-shared-highlight');
 });
+
+// Spot caught (components/SpotCaught.js): an entry whose photo said where it was taken.
+describe('spot caught', () => {
+  const place = { lat: 40.4612, lng: -73.9977 };
+  const entries = () => [
+    { id: 'e-1', tournament_id: 't-1', user_id: 'user-1', angler_name: 'Andre', species: 'Fluke', size: 24, caught_at: '2026-06-12', photo_url: '', spot: { id: 's1', user_id: 'user-1', ...place, is_private: false } },
+    { id: 'e-2', tournament_id: 't-1', user_id: 'user-2', angler_name: 'Kevin', species: 'Fluke', size: 22, caught_at: '2026-06-13', photo_url: '' },
+  ];
+  const rowOf = (name) => screen.getByText(name).closest('.leaderboard-entry');
+  const openRow = async (name) => userEvent.click((await screen.findByText(name)).closest('button'));
+
+  test('the board is asked for with its spots', async () => {
+    const auth = makeBaseAuth({ listTournamentEntries: jest.fn().mockResolvedValue(entries()) });
+    useAuth.mockReturnValue(auth);
+    renderDetail();
+    await screen.findByText('Kevin');
+    expect(auth.listTournamentEntries).toHaveBeenCalledWith('t-1', { spots: true });
+  });
+
+  test('an opened entry with a spot wears the label; one without has none', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({ listTournamentEntries: jest.fn().mockResolvedValue(entries()) }));
+    renderDetail();
+    await openRow('Andre');
+    await openRow('Kevin');
+    expect(rowOf('Andre').querySelector('.spot-caught')).toHaveTextContent(/^Spot caught$/);
+    expect(rowOf('Kevin').querySelector('.spot-caught')).toBeNull();
+  });
+
+  test('its poster can keep it private from here, and the entry says so', async () => {
+    const setCatchSpotPrivate = jest.fn(async (spot, isPrivate) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, isPrivate } }));
+    useAuth.mockReturnValue(makeBaseAuth({ listTournamentEntries: jest.fn().mockResolvedValue(entries()), setCatchSpotPrivate }));
+    renderDetail();
+    await openRow('Andre');
+    await userEvent.click(rowOf('Andre').querySelector('.spot-caught'));
+    expect(screen.getByRole('dialog', { name: "Spot caught: Andre's Fluke" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox', { name: /keep this spot private/i }));
+
+    expect(setCatchSpotPrivate).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }), true);
+    await waitFor(() => expect(rowOf('Andre').querySelector('.spot-caught')).toHaveTextContent(/private/i));
+  });
+});

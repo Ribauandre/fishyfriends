@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SpeciesSelect from './SpeciesSelect';
+import SpotMap from './SpotMap';
 import extractPhotoDate from '../utils/photoDate';
+import extractPhotoLocation from '../utils/photoLocation';
+import { formatSpot, recallSpotPrivate, rememberSpotPrivate } from '../utils/catchSpots';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
 import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../utils/catchDestinations';
@@ -12,9 +15,16 @@ import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../u
 // is entered once. `preset` ticks a place to start with (the page it was opened from); once
 // saved, `onLogged` gets what was written so that page can show it without a refetch.
 // `preset.date` starts the date inside a tournament's or trip's window when today isn't.
+//
+// A photo that says where it was taken (a phone's photos mostly do) offers that as the
+// catch's "spot caught": read here, in the browser, and shown on a map before anything is
+// posted, because a photo taken back on the driveway says the driveway. The crew sees it on
+// the catch unless the box to keep it private is ticked — which starts where it was last left
+// on this device — and it can be left off altogether. The photo itself is stored without it
+// either way.
 export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch } = useAuth();
-  const [form, setForm] = useState({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false });
+  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, spot: null, spotOff: false, spotPrivate: recallSpotPrivate() }));
   const [tournaments, setTournaments] = useState([]);
   const [trips, setTrips] = useState([]);
   const [picks, setPicks] = useState(() => ({
@@ -52,9 +62,11 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   async function handlePhoto(event) {
     const file = event.target.files?.[0];
     if (!file) return;
-    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false }));
-    const takenAt = await extractPhotoDate(file);
-    if (takenAt) setForm((previous) => ({ ...previous, date: takenAt, dateFromPhoto: true }));
+    // (The last photo's spot goes with the last photo.)
+    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, spot: null, spotOff: false }));
+    const [takenAt, spot] = await Promise.all([extractPhotoDate(file), extractPhotoLocation(file)]);
+    // Another photo may have been picked while this one was being read.
+    setForm((previous) => (previous.photoFile !== file ? previous : { ...previous, ...(takenAt ? { date: takenAt, dateFromPhoto: true } : {}), spot }));
   }
 
   const toggle = (key, id) => setPicks((previous) => (id === undefined
@@ -68,7 +80,10 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true); setError(''); setFailures([]);
-    const base = { species: form.species, caughtAt: form.date, file: form.photoFile };
+    // The spot goes to every place the fish is logged, with the one choice made here.
+    const spot = form.photoFile && form.spot && !form.spotOff ? { lat: form.spot.lat, lng: form.spot.lng, isPrivate: form.spotPrivate } : null;
+    if (spot) rememberSpotPrivate(form.spotPrivate);
+    const base = { species: form.species, caughtAt: form.date, file: form.photoFile, spot };
     const jobs = [];
     if (activePicks.fishYear) jobs.push({ key: 'fishYear', label: `Fish Year ${FISH_YEAR}`, run: () => logFishYearCatch({ ...base, year: FISH_YEAR, month: monthFromDate(form.date) }), link: (result) => `/fish-year?catch=${result.catchEntry?.id || ''}` });
     if (activePicks.personalBest) jobs.push({ key: 'personalBest', label: 'Personal best', run: () => uploadPersonalBest({ ...base, sizeLabel: sizeLabel(checked.lengthIn, checked.weightLb) }), link: (result) => `/profile?best=${result.bestEntry?.id || ''}` });
@@ -114,6 +129,7 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
         <ul className="log-catch-results">
           {done.map((job) => <li key={job.key}><span aria-hidden="true">✓</span> <Link className="text-link" to={job.link(job.result)} onClick={onClose}>{job.label} →</Link></li>)}
         </ul>
+        {done.some((job) => job.result?.spotFailed) && <p className="form-error">The catch is in, but its spot couldn't be saved with it.</p>}
         <div className="form-actions"><button className="button button-primary" type="button" onClick={onClose}>Done <span>→</span></button></div>
       </div>
     </div>;
@@ -130,6 +146,21 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
         <button className="modal-close" type="button" onClick={onClose} aria-label="Close log catch form">×</button>
       </div>
       <label>Photo<input type="file" accept="image/*" onChange={handlePhoto} /></label>
+      {form.spot && <fieldset className="log-catch-spot">
+        <legend>Spot caught</legend>
+        {form.spotOff
+          ? <p className="log-catch-spot-off">Left off: this catch goes up with no spot. <button type="button" className="text-link" onClick={() => setForm({ ...form, spotOff: false })}>Put it back</button></p>
+          : <>
+            <SpotMap spot={form.spot} label="Map of where this photo was taken" />
+            <p className="spot-place">{formatSpot(form.spot)}</p>
+            <p className="spot-note" aria-live="polite">Your photo says where it was taken. {form.spotPrivate ? 'Only you will see this spot on your catch.' : 'The crew will see this spot on your catch.'}</p>
+            <label className="log-catch-option">
+              <input type="checkbox" checked={form.spotPrivate} onChange={(event) => setForm({ ...form, spotPrivate: event.target.checked })} />
+              <span><strong>Keep this spot private</strong><em>Only you will see it.</em></span>
+            </label>
+            <button type="button" className="text-link log-catch-spot-leave" onClick={() => setForm({ ...form, spotOff: true })}>Leave the spot off this catch</button>
+          </>}
+      </fieldset>}
       <label>Date<input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value, dateFromPhoto: false })} />{form.dateFromPhoto && <span className="field-hint">✓ Grabbed from the photo</span>}</label>
       <label>Species<SpeciesSelect value={form.species} onChange={(species) => setForm({ ...form, species })} /></label>
       <div className="log-catch-sizes">

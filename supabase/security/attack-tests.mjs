@@ -49,6 +49,11 @@ const ITEM_FREE = 'a0000000-0000-0000-0000-00000000000b';
 const ITEM_ADMINS = 'a0000000-0000-0000-0000-00000000000c';
 const NOTE_KEV = 'a0000000-0000-0000-0000-00000000000d';
 const COMMENT_MIA = 'a0000000-0000-0000-0000-00000000000e';
+const TC_KEV = 'a0000000-0000-0000-0000-00000000000f'; // Kev's catch on the crew trip: no spot on it
+const SPOT_KEV_BOARD = 'a0000000-0000-0000-0000-000000000010'; // shared, on Kev's Fish Year catch
+const SPOT_KEV_ENTRY = 'a0000000-0000-0000-0000-000000000011'; // the same fish on the tournament board: the same place, shared
+const SPOT_KEV_SECRET = 'a0000000-0000-0000-0000-000000000012'; // private, on Kev's personal best
+const SPOT_MIA_SECRET = 'a0000000-0000-0000-0000-000000000013'; // private, on Mia's Fish Year catch
 
 const APP_TABLES = [
   'profiles', 'personal_bests', 'personal_best_comments', 'personal_best_likes',
@@ -58,7 +63,7 @@ const APP_TABLES = [
   'game_profiles', 'game_catches', 'fishing_licenses',
   'waypoint_maps', 'waypoint_map_members', 'waypoints',
   'trips', 'trip_attendees', 'trip_expenses', 'trip_settlements', 'trip_items', 'trip_catches',
-  'payment_contacts', 'river_gauges',
+  'payment_contacts', 'river_gauges', 'catch_spots',
 ];
 
 const SEED = `
@@ -112,6 +117,14 @@ const SEED = `
   insert into public.trip_items (id, trip_id, name, created_by, claimed_by, claimed_by_name) values
     ('${ITEM_FREE}', '${TRIP_CREW}', 'Cooler', '${ADMIN}', null, ''), ('${ITEM_ADMINS}', '${TRIP_CREW}', 'Net', '${ADMIN}', '${ADMIN}', 'Owner')
   on conflict (id) do update set claimed_by = excluded.claimed_by, claimed_by_name = excluded.claimed_by_name, name = excluded.name, trip_id = excluded.trip_id;
+  insert into public.trip_catches (id, trip_id, user_id, angler_name, species) values ('${TC_KEV}', '${TRIP_CREW}', '${KEV}', 'Kev', 'Cod') on conflict (id) do nothing;
+  delete from public.trip_catches where species like 'limit %';
+  delete from public.catch_spots;
+  insert into public.catch_spots (id, user_id, fish_year_catch_id, tournament_entry_id, personal_best_id, lat, lng, is_private) values
+    ('${SPOT_KEV_BOARD}', '${KEV}', '${FY_KEV}', null, null, 40.45678, -74.12345, false),
+    ('${SPOT_KEV_ENTRY}', '${KEV}', null, '${ENTRY}', null, 40.45678, -74.12345, false),
+    ('${SPOT_KEV_SECRET}', '${KEV}', null, null, '${PB1}', 40.11111, -74.22222, true),
+    ('${SPOT_MIA_SECRET}', '${MIA}', '${FY_MIA}', null, null, 39.90001, -74.05002, true);
   insert into public.payment_contacts (user_id, zelle, apple_cash_phone) values
     ('${ADMIN}', 'owner@example.test', '+15550000001'), ('${KEV}', '+15550000002', ''), ('${MIA}', 'mia@example.test', '+15550000004')
   on conflict (user_id) do nothing;
@@ -243,6 +256,67 @@ add(KEV, 'removes the gauge he added', `delete from public.river_gauges where si
 add(ADMIN, 'removes any gauge', `delete from public.river_gauges where site_no in ('01396500', '01440000')`, rows(2));
 add(KEV, 'cannot add more gauges in a day than one account may', `insert into public.river_gauges (site_no, river, state, added_by) select lpad((20000000 + g)::text, 8, '0'), 'River ' || g, 'NJ', '${KEV}' from generate_series(1, 61) g`, { error: 'P0001', says: /more gauges than one account can add in a day \(the limit is 60\)/ });
 add('postgres', 'a member-added gauge follows the club\'s own in the list', `select 1 from public.river_gauges where site_no = '01440000' and position > (select max(position) from public.river_gauges where added_by is null)`, rows(1));
+
+// --- Spot caught (0050): where a catch was landed, read off its photo. Shared with the club
+// unless its poster keeps it private; then it is theirs alone, the admin not excepted ----------
+// (asNobody and backAs are below, with the limits: a case that needs something set up first
+// does it as nobody, then goes back to being who it is about.)
+const nobody = (sql) => `reset role; select set_config('request.jwt.claims', '', true); ${sql};`;
+const becoming = (who) => `select set_config('request.jwt.claims', '{"sub":"${who}","role":"authenticated"}', true); set local role authenticated;`;
+const spot = (who, column, id, { lat = 41.00001, lng = -73.00001, hidden = false } = {}) =>
+  `insert into public.catch_spots (user_id, ${column}, lat, lng, is_private) values ('${who}', '${id}', ${lat}, ${lng}, ${hidden})`;
+const KEVS_PLACE = `user_id = '${KEV}' and lat = 40.45678 and lng = -74.12345`;
+
+add('anon', 'cannot put a spot on a catch', spot(KEV, 'trip_catch_id', TC_KEV), DENIED);
+add('anon', 'cannot uncover private spots', 'update public.catch_spots set is_private = false', DENIED);
+add('anon', 'cannot remove spots', 'delete from public.catch_spots', DENIED);
+add(NEWBIE, 'cannot put a spot on a catch while waiting', spot(NEWBIE, 'trip_catch_id', TC_KEV), DENIED);
+add(NEWBIE, 'cannot uncover private spots while waiting', 'update public.catch_spots set is_private = false', rows(0));
+add(NEWBIE, 'cannot remove spots while waiting', 'delete from public.catch_spots', rows(0));
+add(GONE, 'cannot put a spot on a catch once removed', spot(GONE, 'trip_catch_id', TC_KEV), DENIED);
+add(GONE, 'cannot uncover private spots once removed', 'update public.catch_spots set is_private = false', rows(0));
+
+add(MIA, 'sees the two spots Kev shared and her own private one, and not his private one', select('catch_spots'), rows(3));
+add(MIA, 'cannot read Kev\'s private spot by asking for it by its id', `select * from public.catch_spots where id = '${SPOT_KEV_SECRET}'`, rows(0));
+add(MIA, 'nor by asking for the catch it is on', `select * from public.catch_spots where personal_best_id = '${PB1}'`, rows(0));
+add(MIA, 'nor by asking where he has been', `select lat, lng from public.catch_spots where user_id = '${KEV}' and is_private`, rows(0));
+add(MIA, 'nor is it counted for her', `select count(*) as n from public.catch_spots where user_id = '${KEV}'`, { value: '2' });
+add(ADMIN, 'the admin cannot read a member\'s private spot either', 'select * from public.catch_spots where is_private', rows(0));
+add(ADMIN, 'and sees what any member sees: the two Kev shared', select('catch_spots'), rows(2));
+add(KEV, 'sees his own private spot, and both he shared', select('catch_spots'), rows(3));
+add(KEV, 'does not see Mia\'s private spot', `select * from public.catch_spots where user_id = '${MIA}'`, rows(0));
+
+add(KEV, 'puts a spot on a catch of his own and reads it back', `${spot(KEV, 'trip_catch_id', TC_KEV)} returning id`, rows(1));
+add(KEV, 'keeps one private from the start and still reads it back', `${spot(KEV, 'trip_catch_id', TC_KEV, { hidden: true })} returning is_private::text`, { value: 'true' });
+add(MIA, 'does not see a spot Kev kept private from the start', `${nobody(spot(KEV, 'trip_catch_id', TC_KEV, { hidden: true }))} ${becoming(MIA)} select * from public.catch_spots where trip_catch_id = '${TC_KEV}'`, rows(0));
+add(MIA, 'cannot put a spot of hers on a catch of Kev\'s', spot(MIA, 'trip_catch_id', TC_KEV), DENIED);
+add(MIA, 'cannot put one there in Kev\'s name either', spot(KEV, 'trip_catch_id', TC_KEV), DENIED);
+add(KEV, 'cannot put a second spot on the same catch', spot(KEV, 'fish_year_catch_id', FY_KEV), { error: '23505' });
+add(KEV, 'cannot put one spot on two catches', `insert into public.catch_spots (user_id, fish_year_catch_id, trip_catch_id, lat, lng) values ('${KEV}', '${FY_KEV}', '${TC_KEV}', 41, -73)`, { error: '23514' });
+add(KEV, 'cannot put a spot on no catch at all', `insert into public.catch_spots (user_id, lat, lng) values ('${KEV}', 41, -73)`, DENIED);
+add(KEV, 'cannot put a spot off the edge of the map', spot(KEV, 'trip_catch_id', TC_KEV, { lat: 91 }), { error: '23514' });
+add(KEV, 'cannot store the 0, 0 a camera with no fix writes', spot(KEV, 'trip_catch_id', TC_KEV, { lat: 0, lng: 0 }), { error: '23514' });
+add(KEV, 'a position is kept to five decimal places, about a metre', `${spot(KEV, 'trip_catch_id', TC_KEV, { lat: 40.123456789, lng: -74.987654321 })} returning lat::text || ',' || lng::text as place`, { value: '40.12346,-74.98765' });
+
+add(KEV, 'makes a place private on every post of that fish at once: both rows', `update public.catch_spots set is_private = true where ${KEVS_PLACE} returning id`, rows(2));
+add(MIA, 'and then sees none of Kev\'s', `${nobody(`update public.catch_spots set is_private = true where ${KEVS_PLACE}`)} ${becoming(MIA)} select * from public.catch_spots where user_id = '${KEV}'`, rows(0));
+add(KEV, 'shares a private spot again', `update public.catch_spots set is_private = false where id = '${SPOT_KEV_SECRET}' returning id`, rows(1));
+add(MIA, 'and then sees it', `${nobody(`update public.catch_spots set is_private = false where id = '${SPOT_KEV_SECRET}'`)} ${becoming(MIA)} select * from public.catch_spots where id = '${SPOT_KEV_SECRET}'`, rows(1));
+add(MIA, 'cannot uncover Kev\'s private spot', `update public.catch_spots set is_private = false where id = '${SPOT_KEV_SECRET}'`, rows(0));
+add(MIA, 'cannot hide a spot Kev shared', `update public.catch_spots set is_private = true where id = '${SPOT_KEV_BOARD}'`, rows(0));
+add(ADMIN, 'the admin cannot uncover a member\'s private spot either', `update public.catch_spots set is_private = false where id = '${SPOT_KEV_SECRET}'`, rows(0));
+add(KEV, 'cannot move a spot once it is posted', `update public.catch_spots set lat = 10 where id = '${SPOT_KEV_BOARD}'`, DENIED);
+add(KEV, 'cannot hang his spot on somebody else\'s catch', `update public.catch_spots set fish_year_catch_id = '${FY_MIA}' where id = '${SPOT_KEV_BOARD}'`, DENIED);
+add(KEV, 'cannot hand his spot to somebody else', `update public.catch_spots set user_id = '${MIA}' where id = '${SPOT_KEV_BOARD}'`, DENIED);
+add('postgres', 'whether it is private is the one thing about a spot a member can change', `select column_name from information_schema.role_column_grants where table_schema = 'public' and table_name = 'catch_spots' and privilege_type = 'UPDATE' and grantee in ('authenticated', 'anon', 'PUBLIC') and column_name <> 'is_private'`, rows(0));
+
+add(MIA, 'cannot take Kev\'s spot off', `delete from public.catch_spots where id = '${SPOT_KEV_BOARD}'`, rows(0));
+add(ADMIN, 'nor can the admin', `delete from public.catch_spots where id = '${SPOT_KEV_BOARD}'`, rows(0));
+add(KEV, 'takes his spot off every post of that fish at once', `delete from public.catch_spots where ${KEVS_PLACE}`, rows(2));
+add(KEV, 'deleting a catch takes its spot with it', `delete from public.fish_year_catches where id = '${FY_KEV}'; ${nobody(`select count(*) as n from public.catch_spots where id = '${SPOT_KEV_BOARD}'`)}`, { value: '0' });
+add(ADMIN, 'a catch its trip\'s creator removes takes its spot too, though a private spot was never theirs to see', `${nobody(spot(KEV, 'trip_catch_id', TC_KEV, { hidden: true }))} ${becoming(ADMIN)} delete from public.trip_catches where id = '${TC_KEV}'; ${nobody(`select count(*) as n from public.catch_spots where user_id = '${KEV}' and lat = 41.00001`)}`, { value: '0' });
+add(KEV, 'cannot add more spots in a day than one account may', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1001) g`)} ${becoming(KEV)} insert into public.catch_spots (user_id, trip_catch_id, lat, lng) select '${KEV}', id, 41, -73 from public.trip_catches where species like 'limit %'`, { error: 'P0001', says: /more spots than one account can add in a day \(the limit is 1,000\)/ });
+add(KEV, 'can add right up to that many', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1000) g`)} ${becoming(KEV)} insert into public.catch_spots (user_id, trip_catch_id, lat, lng) select '${KEV}', id, 41, -73 from public.trip_catches where species like 'limit %'`, rows(1000));
 
 // --- Backups (0046): the key the nightly copies are sealed to, and the note of each copy ------
 // Neither table is in the API; the admin goes through two functions, and nobody else gets in.

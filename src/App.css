@@ -70,6 +70,43 @@ button { cursor: pointer; }
 .log-catch-option em { color: var(--muted); display: block; font-size: 11px; font-style: normal; font-weight: 600; margin-top: 3px; }
 .log-catch-option:has(input:disabled) { cursor: default; opacity: .55; }
 .log-catch-destinations .field-hint { display: block; margin-top: 10px; }
+/* Spot caught: where a catch's photo says it was taken (components/SpotCaught.js, and the
+   form's own block, which shows the spot to its poster before anything is posted). */
+.log-catch-spot { border: 1px solid var(--line); margin: 22px 0 0; min-width: 0; padding: 4px 14px 12px; }
+.log-catch-spot legend { color: var(--coral); font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .12em; padding: 0 6px; text-transform: uppercase; }
+.log-catch-spot .spot-map { height: 168px; margin-top: 8px; }
+.catch-modal .log-catch-spot label.log-catch-option { border-bottom: 0; margin-top: 6px; padding-bottom: 4px; }
+.log-catch-spot button.text-link { background: transparent; border: 0; cursor: pointer; min-height: 36px; padding: 6px 0; text-align: left; }
+.catch-modal p.log-catch-spot-off { margin: 8px 0 0; }
+.spot-map { border: 1px solid var(--line); height: 240px; isolation: isolate; margin-top: 14px; width: 100%; }
+.spot-map.leaflet-container { background: #1b2226; }
+.spot-map .leaflet-control-attribution { font-size: 9px; line-height: 1.4; }
+.catch-modal p.spot-place { color: var(--ink); font-family: var(--font-head); font-size: 14px; font-weight: 700; letter-spacing: .05em; margin: 12px 0 0; user-select: all; }
+.catch-modal p.spot-note { font-size: 12px; line-height: 1.5; margin: 4px 0 0; }
+/* Over a photo opened full screen (100), which is one place it is opened from; under the tour
+   (200). Both classes, because .catch-modal-backdrop sets its own z-index further down. */
+.catch-modal-backdrop.spot-sheet-backdrop { z-index: 110; }
+.spot-sheet { max-width: 460px; }
+/* (The cross is drawn as small as on the other sheets and is a thumb's size to hit.) */
+.spot-sheet .modal-close { align-items: center; display: inline-flex; flex: none; height: 44px; justify-content: center; margin: -10px -12px 0 0; width: 44px; }
+.spot-owner { border-top: 1px solid var(--line); margin-top: 16px; }
+.catch-modal .spot-owner label.log-catch-option { border-bottom: 0; }
+.catch-modal .spot-owner .form-actions { justify-content: flex-start; margin-top: 4px; }
+.spot-caught { align-items: center; background: transparent; border: 1px solid var(--line); color: var(--mint); cursor: pointer; display: inline-flex; flex-wrap: wrap; font-family: var(--font-head); font-size: 10px; font-weight: 800; gap: 5px; letter-spacing: .08em; line-height: 1.2; min-height: 32px; padding: 6px 10px; text-transform: uppercase; transition: border-color .15s ease-out; }
+.spot-caught:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.spot-caught .spot-icon { flex: none; }
+/* (Never wider than the column it is in: on the narrowest phone a card's is 96px, and the
+   label breaks into two lines there rather than run out of the card.) */
+.spot-caught { max-width: 100%; text-align: left; }
+.spot-caught-label, .spot-caught-private { align-items: center; display: inline-flex; gap: 5px; min-width: 0; }
+.spot-caught-private { white-space: nowrap; }
+.spot-caught.is-private { border-style: dashed; }
+.spot-caught-private { color: var(--ink); gap: 3px; }
+@media (hover: hover) { .spot-caught:hover { border-color: var(--mint); } }
+.catch-card-spot { margin: 4px 0 2px; }
+/* (On a line of its own: beside the like button it read as one of a pair.) */
+.angler-best .spot-caught, .leaderboard-detail .spot-caught { display: flex; margin-top: 10px; width: fit-content; }
+.trip-catch-grid .spot-caught { align-self: flex-start; margin-top: 4px; }
 .log-catch-results { display: grid; gap: 12px; list-style: none; margin: 18px 0 8px; padding: 0; }
 .log-catch-results li { align-items: center; display: flex; gap: 10px; }
 .log-catch-results li > span { color: var(--mint); font-weight: 900; }
@@ -983,6 +1020,10 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
 .like-button.is-liked { color: var(--coral); }
 .image-lightbox { align-items: center; animation: backdrop-fade .18s ease-out both; background: rgba(16, 47, 50, .88); display: flex; inset: 0; justify-content: center; padding: max(35px, calc(env(safe-area-inset-top) + 58px)) max(4vw, calc(env(safe-area-inset-right) + 12px)) max(35px, var(--safe-bottom)) max(4vw, calc(env(safe-area-inset-left) + 12px)); position: fixed; z-index: 100; }
 .image-lightbox img { animation: modal-pop .3s cubic-bezier(.34,1.56,.64,1) both; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); max-height: 100%; max-width: min(900px, 100%); object-fit: contain; }
+.image-lightbox.has-caption { flex-direction: column; gap: 12px; }
+.image-lightbox.has-caption img { max-height: calc(100% - 46px); }
+.lightbox-caption { display: flex; flex: none; justify-content: center; }
+.lightbox-caption .spot-caught { background: var(--cream); }
 .lightbox-close { background: var(--cream); border: 0; border-radius: 50%; color: var(--ink); font-size: 25px; height: 38px; line-height: 1; position: absolute; right: max(25px, calc(env(safe-area-inset-right) + 12px)); top: max(25px, calc(env(safe-area-inset-top) + 12px)); width: 38px; }
 .participant-summary { border-bottom: 1px solid var(--line); display: flex; margin-bottom: 24px; padding-bottom: 23px; }
 .participant-summary div { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 145px; padding: 0 22px; }

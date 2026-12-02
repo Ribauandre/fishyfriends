@@ -321,3 +321,132 @@ describe('season recap', () => {
     expect(await screen.findByText('Copied!')).toBeInTheDocument();
   });
 });
+
+// Spot caught (components/SpotCaught.js): where a catch's photo says it was taken. Which spots
+// reach this page at all is the database's doing; the page shows what it is handed.
+describe('spot caught', () => {
+  const place = { lat: 40.4612, lng: -73.9977 };
+  const board = () => [
+    { id: 'fy-1', user_id: 'user-1', month: 'January', species: 'Cod', angler_name: 'Me', caught_at: '2026-01-10', photo_url: 'https://example.com/cod.jpg', spot: { id: 's1', user_id: 'user-1', ...place, is_private: false } },
+    { id: 'fy-2', user_id: 'user-1', month: 'February', species: 'Hake', angler_name: 'Me', caught_at: '2026-02-10', photo_url: '', spot: { id: 's2', user_id: 'user-1', ...place, is_private: false } },
+    { id: 'fy-3', user_id: 'kev', month: 'January', species: 'Fluke', angler_name: 'Kevin', caught_at: '2026-01-11', photo_url: '', spot: { id: 's3', user_id: 'kev', ...place, is_private: false } },
+    { id: 'fy-4', user_id: 'kev', month: 'February', species: 'Bass', angler_name: 'Kevin', caught_at: '2026-02-11', photo_url: '' },
+  ];
+  // (A species is also named in the season recap, so a card is found by its own caption.)
+  const cardOf = (species) => [...document.querySelectorAll('.catch-card-species')].find((node) => node.textContent === species)?.closest('.catch-card');
+  const labelOn = (species) => cardOf(species).querySelector('.spot-caught');
+  const boardIsUp = () => waitFor(() => expect(cardOf('Cod')).toBeTruthy());
+
+  function withSpots(overrides = {}) {
+    const auth = {
+      ...makeBaseAuth(),
+      listFishYearCatches: jest.fn().mockResolvedValue(board()),
+      setCatchSpotPrivate: jest.fn(async (spot, isPrivate) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, isPrivate } })),
+      removeCatchSpot: jest.fn(async (spot) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, removed: true } })),
+      ...overrides,
+    };
+    useAuth.mockReturnValue(auth);
+    return auth;
+  }
+
+  test('the board asks for the spots with its catches', async () => {
+    const auth = withSpots();
+    renderFishYear();
+    await boardIsUp();
+    expect(auth.listFishYearCatches).toHaveBeenCalledWith(2026, { spots: true });
+  });
+
+  test('a catch with a spot wears the label; one without has none', async () => {
+    withSpots();
+    renderFishYear();
+    await boardIsUp();
+    expect(labelOn('Cod')).toHaveTextContent(/^Spot caught$/);
+    expect(labelOn('Hake')).toBeInTheDocument();
+    expect(labelOn('Fluke')).toBeInTheDocument();
+    expect(labelOn('Bass')).toBeNull();
+  });
+
+  test('the label opens the spot, named for the catch', async () => {
+    withSpots();
+    renderFishYear();
+    await boardIsUp();
+    await userEvent.click(labelOn('Fluke'));
+    const dialog = screen.getByRole('dialog', { name: "Spot caught: Kevin's Fluke" });
+    expect(dialog).toHaveTextContent('40.46120° N, 73.99770° W');
+    // Kevin's is not mine to change.
+    expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
+  });
+
+  test('keeping my spot private marks every catch of mine from that place, and nobody else\'s', async () => {
+    const auth = withSpots();
+    renderFishYear();
+    await boardIsUp();
+    await userEvent.click(labelOn('Cod'));
+    await userEvent.click(screen.getByRole('checkbox', { name: /keep this spot private/i }));
+
+    expect(auth.setCatchSpotPrivate).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }), true);
+    await waitFor(() => expect(labelOn('Cod')).toHaveTextContent(/private/i));
+    // The same place, a month later: private too. Kevin, who stood on the same dock: untouched.
+    expect(labelOn('Hake')).toHaveTextContent(/private/i);
+    expect(labelOn('Fluke')).not.toHaveTextContent(/private/i);
+    // And the sheet that is open now says it is private.
+    expect(screen.getByRole('dialog', { name: /spot caught/i })).toHaveTextContent('Only you can see this spot.');
+  });
+
+  test('taking my spot off takes it off every catch of mine from that place', async () => {
+    const auth = withSpots();
+    renderFishYear();
+    await boardIsUp();
+    await userEvent.click(labelOn('Hake'));
+    await userEvent.click(screen.getByRole('button', { name: /take the spot off/i }));
+
+    expect(auth.removeCatchSpot).toHaveBeenCalledWith(expect.objectContaining({ id: 's2' }));
+    await waitFor(() => expect(labelOn('Hake')).toBeNull());
+    expect(labelOn('Cod')).toBeNull();
+    expect(labelOn('Fluke')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /spot caught/i })).not.toBeInTheDocument();
+  });
+
+  test('a change the database refuses changes nothing on the board', async () => {
+    withSpots({ setCatchSpotPrivate: jest.fn().mockResolvedValue({ error: new Error('That spot couldn\'t be changed. Reload the page and try again.') }) });
+    renderFishYear();
+    await boardIsUp();
+    await userEvent.click(labelOn('Cod'));
+    await userEvent.click(screen.getByRole('checkbox', { name: /keep this spot private/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't be changed/);
+    expect(labelOn('Cod')).not.toHaveTextContent(/private/i);
+    expect(labelOn('Hake')).not.toHaveTextContent(/private/i);
+  });
+
+  test('the photo opened full screen carries the label under it', async () => {
+    withSpots();
+    renderFishYear();
+    await boardIsUp();
+    await userEvent.click(screen.getByRole('button', { name: "Expand Me's catch photo" }));
+    const lightbox = screen.getByRole('dialog', { name: "Me's catch photo" });
+    expect(lightbox.querySelector('.lightbox-caption .spot-caught')).toHaveTextContent('Spot caught');
+    await userEvent.click(lightbox.querySelector('.lightbox-caption .spot-caught'));
+    // The spot opens over the photo, and the photo stays where it was.
+    expect(screen.getByRole('dialog', { name: "Spot caught: Me's Cod" })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: "Me's catch photo" })).toBeInTheDocument();
+  });
+
+  test('a catch logged from this page arrives with its spot on it', async () => {
+    const auth = withSpots({
+      listFishYearCatches: jest.fn().mockResolvedValue([]),
+      logFishYearCatch: jest.fn().mockResolvedValue({ error: null, catchEntry: { id: 'fy-new', user_id: 'user-1', month: 'January', species: 'Carp', angler_name: 'Me', caught_at: '2026-01-15', photo_url: '', spot: { id: 's9', user_id: 'user-1', ...place, is_private: true } } }),
+    });
+    renderFishYear();
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+    const dateInput = document.querySelector('input[type="date"]');
+    await userEvent.clear(dateInput);
+    await userEvent.type(dateInput, '2026-01-15');
+    await userEvent.type(screen.getByRole('combobox'), 'Carp');
+    await userEvent.click(screen.getByRole('option', { name: 'Carp' }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await userEvent.click(await screen.findByRole('button', { name: /^done/i }));
+    expect(auth.logFishYearCatch).toHaveBeenCalled();
+    await waitFor(() => expect(labelOn('Carp')).toHaveTextContent(/private/i));
+  });
+});

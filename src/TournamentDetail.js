@@ -6,6 +6,7 @@ import { localToday } from './components/TripFormModal';
 import { dateWithin } from './utils/catchDestinations';
 import TournamentEntries from './components/TournamentEntries';
 import { tournamentStatus, TOURNAMENT_STATUS_LABEL } from './utils/tournamentStatus';
+import { applySpotChange } from './utils/catchSpots';
 
 function DeleteTournamentModal({ tournamentName, deleting, onCancel, onConfirm }) {
   return <div className="catch-modal-backdrop" role="presentation" onClick={onCancel}>
@@ -39,7 +40,7 @@ export default function TournamentDetail() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getTournament(tournamentId), listTournamentEntries(tournamentId)]).then(([tournamentData, entryData]) => {
+    Promise.all([getTournament(tournamentId), listTournamentEntries(tournamentId, { spots: true })]).then(([tournamentData, entryData]) => {
       if (!active) return;
       setTournament(tournamentData);
       setEntries(entryData);
@@ -95,7 +96,7 @@ export default function TournamentDetail() {
         <div><span className="eyebrow">THE BOARD</span><h2>Current standings</h2></div>
         <span className={`status-badge ${status === 'active' ? '' : 'status-badge-muted'}`}>{TOURNAMENT_STATUS_LABEL[status]}</span>
       </div>
-      <TournamentEntries entries={entries} unit={tournament.unit} tournamentId={tournament.id} currentUserId={user?.id} onDelete={handleDeleteEntry} highlightId={highlightEntryId} highlightCommentId={highlightCommentId} />
+      <TournamentEntries entries={entries} unit={tournament.unit} tournamentId={tournament.id} currentUserId={user?.id} onDelete={handleDeleteEntry} highlightId={highlightEntryId} highlightCommentId={highlightCommentId} onSpotChange={(change) => setEntries((previous) => applySpotChange(previous, change))} />
     </section>
 
     {isCreator && <p className="tournament-danger-zone"><button type="button" className="button button-danger" onClick={() => setConfirmingDelete(true)}>Delete this tournament</button></p>}

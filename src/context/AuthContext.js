@@ -14,6 +14,7 @@ import { rankDerby, previousDerby } from '../utils/gameDerby';
 import { LURES, FLY_ROD } from '../utils/gameLures';
 import { WARDROBE, normalizeLook } from '../utils/anglerLook';
 import { createPhotoLinker, parseStoredPhoto, PHOTO_BUCKETS, PHOTO_LINK_SECONDS } from '../utils/photoLinks';
+import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot } from '../utils/catchSpots';
 import { passwordProblem, breachCount, breachMessage } from '../utils/passwordCheck';
 import { browserCanUsePasskeys, passkeyProblem, recallPasskeysOn, rememberPasskeysOn, rememberPasskeyHere, sortPasskeys, PASSKEY_NAME_MAX } from '../utils/passkeys';
 import { openLiveChannel, testLiveChannels, liveChannelVerdict, recallLiveVerdict, rememberLiveVerdict, DOCK_TOPIC, ACTIVITY_TOPIC } from '../utils/liveChannels';
@@ -66,6 +67,26 @@ const photoLinks = createPhotoLinker({
   },
 });
 
+// Spot caught (migration 0050): rows of one kind of catch with their spots on them (`spot`).
+// The shared ones and the asking account's own are all the database hands over (row-level
+// security; nothing here filters). One more read per list, a long list asked
+// about eighty ids at a time (an address only holds so many); and never the reason a list
+// fails — no spots is what any failure here looks like.
+async function withSpots(kind, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const ids = list.map((row) => row?.id).filter(Boolean);
+  if (!ids.length || !isSupabaseConfigured) return list;
+  const column = SPOT_COLUMNS[kind];
+  try {
+    const pieces = [];
+    for (let start = 0; start < ids.length; start += 80) pieces.push(supabase.from('catch_spots').select(`id, user_id, ${column}, lat, lng, is_private`).in(column, ids.slice(start, start + 80)));
+    const spots = (await Promise.all(pieces)).flatMap((result) => (Array.isArray(result?.data) ? result.data : []));
+    return attachSpots(list, spots, column);
+  } catch (spotError) {
+    return list;
+  }
+}
+
 function profileFromUser(user) {
   return { ...defaultProfile, display_name: user?.user_metadata?.display_name || user?.email?.split('@')[0] || defaultProfile.display_name };
 }
@@ -93,7 +114,24 @@ export function AuthProvider({ children }) {
 
   async function loadPersonalBests(userId) {
     const { data } = await supabase.from('personal_bests').select('*').eq('user_id', userId).order('created_at', { ascending: true });
-    setPersonalBests(data || []);
+    const bests = data || [];
+    setPersonalBests(bests);
+    // Their spots caught follow, without the app's first screen being held for them. They are
+    // put on whatever bests are in hand by then — the same ones, almost always; none, if the
+    // account has signed out meanwhile — and never over a spot that is already there.
+    withSpots('personal_best', bests).then((spotted) => {
+      const spots = new Map(spotted.filter((best) => best?.spot).map((best) => [best.id, best.spot]));
+      if (!spots.size) return;
+      setPersonalBests((current) => {
+        let touched = false;
+        const next = current.map((best) => {
+          if (!best || best.spot || !spots.has(best.id)) return best;
+          touched = true;
+          return { ...best, spot: spots.get(best.id) };
+        });
+        return touched ? next : current;
+      });
+    });
   }
 
   // The shared species list is members-only like everything else, so it loads once someone
@@ -468,6 +506,64 @@ export function AuthProvider({ children }) {
     (Array.isArray(rows) ? rows : []).forEach((row) => { if (row?.user_id === user?.id && row.photo_url) removeStoredPhoto(row.photo_url); });
   }
 
+  // --- Spot caught (migration 0050; utils/catchSpots.js, components/SpotCaught.js) -----------
+  // Where a catch was landed, when its photo said so. The Log a catch form reads the position
+  // off the photo before the photo is redrawn (utils/photoLocation.js) — the stored file still
+  // carries nothing — shows it to whoever is posting, and hands it to the writer with their
+  // choice: shared with the club, or private. It is kept in a table of its own, where a
+  // private spot is a row nobody else's read returns. That is the database's doing (row-level
+  // security), not this code's: nothing here filters what comes back. (Reading them back with
+  // a list of catches is withSpots, above the provider.)
+
+  // Puts a spot on a catch this account has just written. `spot` is what the form handed over
+  // ({ lat, lng, isPrivate }) or nothing. With `replacing`, whatever spot the catch had goes
+  // first: a personal best keeps its row when it is beaten, and the old photo's position is
+  // not the new photo's. It never fails the catch: it answers with the spot as saved, or with
+  // `failed` when one was asked for and couldn't be kept (the form says so).
+  async function saveSpot(kind, catchId, spot, { replacing = false } = {}) {
+    const column = SPOT_COLUMNS[kind];
+    const place = spot ? cleanSpot(spot.lat, spot.lng) : null;
+    if (!catchId || !user) return { spot: null, failed: Boolean(place) };
+    try {
+      if (replacing) await supabase.from('catch_spots').delete().eq(column, catchId).eq('user_id', user.id);
+      if (!place) return { spot: null };
+      const row = { user_id: user.id, [column]: catchId, lat: place.lat, lng: place.lng, is_private: Boolean(spot.isPrivate) };
+      const { data, error } = await supabase.from('catch_spots').insert(row).select('id, user_id, lat, lng, is_private').maybeSingle();
+      if (error || !data) return { spot: null, failed: true };
+      const kept = cleanSpot(data.lat, data.lng) || place;
+      return { spot: { id: data.id, user_id: data.user_id || user.id, lat: kept.lat, lng: kept.lng, is_private: Boolean(data.is_private) } };
+    } catch (spotError) {
+      return { spot: null, failed: Boolean(place) };
+    }
+  }
+  const withSavedSpot = (row, saved) => (row && saved.spot ? { ...row, spot: saved.spot } : row);
+  const spotOutcome = (saved) => (saved.failed ? { spotFailed: true } : {});
+
+  // Whether a spot is private is a matter of the place, not of the post: one fish is logged
+  // to every board it counts on, and "keep this spot private" that left it showing on two of
+  // them would be worse than no switch at all. So both of these act on every spot of this
+  // account's at that position, and answer with the `change` a page applies to whatever it is
+  // showing (applySpotChange). A spot of somebody else's is not theirs to change: the
+  // database refuses, and nothing comes back.
+  async function changeSpots(spot, write, change, failure) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in first.') };
+    const place = spot ? cleanSpot(spot.lat, spot.lng) : null;
+    if (!place) return { error: new Error('That spot has no position.') };
+    const { data, error } = await write(supabase.from('catch_spots')).eq('user_id', user.id).eq('lat', place.lat).eq('lng', place.lng).select('id');
+    if (error) return { error };
+    if (!Array.isArray(data) || !data.length) return { error: new Error(failure) };
+    const applied = { userId: user.id, lat: place.lat, lng: place.lng, ...change };
+    setPersonalBests((previous) => applySpotChange(previous, applied));
+    return { error: null, change: applied, count: data.length };
+  }
+  function setCatchSpotPrivate(spot, makePrivate) {
+    const isPrivate = Boolean(makePrivate);
+    return changeSpots(spot, (table) => table.update({ is_private: isPrivate }), { isPrivate }, 'That spot couldn\'t be changed. Reload the page and try again.');
+  }
+  function removeCatchSpot(spot) {
+    return changeSpots(spot, (table) => table.delete(), { removed: true }, 'That spot couldn\'t be taken off. Reload the page and try again.');
+  }
+
   async function uploadAvatar(rawFile) {
     if (!rawFile?.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
     const { file, error: photoError } = await preparePhoto(rawFile);
@@ -491,7 +587,7 @@ export function AuthProvider({ children }) {
     return { ...result, avatarUrl };
   }
 
-  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile }) {
+  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile, spot }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -518,10 +614,14 @@ export function AuthProvider({ children }) {
       : await supabase.from('personal_bests').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     if (existing && photoUrl && existing.photo_url && existing.photo_url !== photoUrl) removeStoredPhoto(existing.photo_url);
-    setPersonalBests((previous) => existing ? previous.map((best) => (best.id === existing.id ? data : best)) : [...previous, data]);
+    // A spot goes with its photo: a new photo brings its own or none, and the one the old photo
+    // had is dropped; a best saved again with no new photo keeps the spot it had.
+    const saved = photoUrl ? await saveSpot('personal_best', data?.id, spot, { replacing: Boolean(existing) }) : { spot: existing?.spot || null };
+    const best = withSavedSpot(data, saved);
+    setPersonalBests((previous) => existing ? previous.map((entry) => (entry.id === existing.id ? best : entry)) : [...previous, best]);
     setNotice('Personal best saved.');
     registerSpecies(species);
-    return { error: null, bestEntry: data };
+    return { error: null, bestEntry: best, ...spotOutcome(saved) };
   }
 
   async function deletePersonalBest(id) {
@@ -533,12 +633,15 @@ export function AuthProvider({ children }) {
     return { error: null };
   }
 
-  async function listAnglers() {
+  // `spots`: bring each best's spot caught with it (the Crew page shows them; a list of names
+  // to invite to a map has no use for them, and isn't made to ask).
+  async function listAnglers({ spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
-    const [{ data: profiles }, { data: bests }] = await Promise.all([
+    const [{ data: profiles }, { data: rawBests }] = await Promise.all([
       supabase.from('profiles').select('*'),
       supabase.from('personal_bests').select('*'),
     ]);
+    const bests = spots ? await withSpots('personal_best', rawBests || []) : rawBests;
     return (profiles || []).map((anglerProfile) => ({
       profile: anglerProfile,
       personalBests: (bests || []).filter((best) => best.user_id === anglerProfile.id),
@@ -657,13 +760,15 @@ export function AuthProvider({ children }) {
     return { error: error || null };
   }
 
-  async function listFishYearCatches(year) {
+  // `spots`: the board shows each catch's spot caught; Home's to-do list and Profile's
+  // checklist read the same catches and don't.
+  async function listFishYearCatches(year, { spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
     const { data } = await supabase.from('fish_year_catches').select('*').eq('year', year).order('created_at', { ascending: true });
-    return data || [];
+    return spots ? withSpots('fish_year_catch', data || []) : data || [];
   }
 
-  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile }) {
+  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile, spot }) {
     const trimmedSpecies = canonicalSpecies(species, customSpecies);
     if (!trimmedSpecies) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -697,7 +802,9 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('fish_year_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(trimmedSpecies);
-    return { error: null, catchEntry: data };
+    // (A spot comes off a photo, so there is none without one.)
+    const saved = await saveSpot('fish_year_catch', data?.id, file ? spot : null);
+    return { error: null, catchEntry: withSavedSpot(data, saved), ...spotOutcome(saved) };
   }
 
   async function deleteFishYearCatch(id) {
@@ -739,10 +846,12 @@ export function AuthProvider({ children }) {
     return { error: null };
   }
 
-  async function listTournamentEntries(tournamentId) {
+  // `spots`: a tournament's own page shows each entry's spot caught; Home, which only asks
+  // who has entered, doesn't.
+  async function listTournamentEntries(tournamentId, { spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
     const { data } = await supabase.from('tournament_entries').select('*').eq('tournament_id', tournamentId).order('size', { ascending: false });
-    return data || [];
+    return spots ? withSpots('tournament_entry', data || []) : data || [];
   }
 
   async function getTournamentEntry(id) {
@@ -751,7 +860,7 @@ export function AuthProvider({ children }) {
     return data;
   }
 
-  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile }) {
+  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile, spot }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const numericSize = Number(size);
@@ -778,7 +887,8 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('tournament_entries').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species);
-    return { error: null, entry: data };
+    const saved = await saveSpot('tournament_entry', data?.id, file ? spot : null);
+    return { error: null, entry: withSavedSpot(data, saved), ...spotOutcome(saved) };
   }
 
   async function deleteTournamentEntry(id) {
@@ -1770,10 +1880,10 @@ export function AuthProvider({ children }) {
     if (!isSupabaseConfigured || !user) return [];
     const { data, error } = await supabase.from('trip_catches').select('*').eq('trip_id', tripId).order('created_at', { ascending: true });
     if (error) { setNotice(error.message); return []; }
-    return data || [];
+    return withSpots('trip_catch', data || []);
   }
 
-  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile }) {
+  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile, spot }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const length = String(lengthIn ?? '').trim();
@@ -1799,7 +1909,8 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('trip_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species.trim());
-    return { error: null, tripCatch: data };
+    const saved = await saveSpot('trip_catch', data?.id, file ? spot : null);
+    return { error: null, tripCatch: withSavedSpot(data, saved), ...spotOutcome(saved) };
   }
 
   async function deleteTripCatch(id) {
@@ -2105,6 +2216,7 @@ export function AuthProvider({ children }) {
     listVenmoHandles, listTripItems, addTripItem, setTripItemClaim, deleteTripItem,
     getMyPaymentContacts, saveMyPaymentContacts, listPaymentContacts,
     listTripCatches, logTripCatch, deleteTripCatch,
+    setCatchSpotPrivate, removeCatchSpot,
     getGameProfile, listMyTrophies, logGameCatch, logJunk, purchaseUpgrade, rebuildTrack, joinCharterClub, claimWeeklyBounty, listClubRecords, charterBoat, purchaseLure, purchaseFlyRod, purchaseApparel, saveLook,
     claimQuestReward, listDerbyLeaders, listFishYearBounties, claimFishYearBounties, joinDock, claimDerbyWin,
     isSupabaseConfigured,

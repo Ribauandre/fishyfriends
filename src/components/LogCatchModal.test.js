@@ -4,8 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import LogCatchModal from './LogCatchModal';
 import { useAuth } from '../context/AuthContext';
+import { jpegWithExif } from '../test-utils/photoBytes';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
+
+beforeEach(() => window.localStorage.clear());
 
 const derby = { id: 't1', name: 'Fluke Derby', unit: 'in', starts_on: '2026-07-01', ends_on: '2026-07-31' };
 const montauk = { id: 'trip-1', name: 'Montauk run', starts_on: '2026-07-10', ends_on: '2026-07-12', attendees: [{ user_id: 'me' }] };
@@ -114,4 +117,212 @@ test('ticking personal best says which best it replaces', async () => {
   renderModal({ preset: { personalBest: true } });
   await fillCatch();
   expect(screen.getByText('Replaces your Carp best (19 in)')).toBeInTheDocument();
+});
+
+// --- Spot caught: a photo that says where it was taken -----------------------------------------
+// Real files through the real readers: a JPEG with an EXIF block as a phone writes one
+// (test-utils/photoBytes.js). Nothing about reading the photo is mocked.
+describe('a photo that says where it was taken', () => {
+  const photoAt = (lat, lng, name = 'fish.jpg') => new File([jpegWithExif({ lat, lng, date: '2026:07:11 09:30:00' })], name, { type: 'image/jpeg' });
+  const photoNowhere = () => new File([jpegWithExif({ date: '2026:07:11 09:30:00' })], 'screenshot.jpg', { type: 'image/jpeg' });
+  const pickPhoto = (file) => userEvent.upload(screen.getByLabelText('Photo'), file);
+  const spotBlock = () => screen.findByRole('group', { name: 'Spot caught' });
+  const submit = () => userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+
+  test('offers that as the catch\'s spot, on a map, shared with the crew unless said otherwise', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    expect(screen.queryByRole('group', { name: 'Spot caught' })).not.toBeInTheDocument();
+    const file = photoAt(40.4612, -73.9977);
+    await pickPhoto(file);
+
+    const block = await spotBlock();
+    expect(within(block).getByText('40.46120° N, 73.99770° W')).toBeInTheDocument();
+    // The poster is shown where it is before anything is posted: one pin, on a map.
+    expect(within(block).getByRole('group', { name: 'Map of where this photo was taken' }).querySelectorAll('.leaflet-marker-icon')).toHaveLength(1);
+    expect(within(block).getByText(/your photo says where it was taken\. the crew will see this spot on your catch\./i)).toBeInTheDocument();
+    expect(within(block).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
+    // (The date came off the same photo.)
+    expect(document.querySelector('input[type="date"]')).toHaveValue('2026-07-11');
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ file, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false } }));
+  });
+
+  test('ticking the box keeps it private, on every place the fish is logged', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const block = await spotBlock();
+    await userEvent.click(within(block).getByRole('checkbox', { name: /keep this spot private/i }));
+    expect(within(block).getByText(/only you will see this spot on your catch\./i)).toBeInTheDocument();
+    expect(within(block).queryByText(/the crew will see/i)).not.toBeInTheDocument();
+
+    await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.type(screen.getByLabelText(/length/i), '22');
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+
+    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true };
+    for (const writer of [auth.logFishYearCatch, auth.uploadPersonalBest, auth.submitTournamentEntry, auth.logTripCatch]) {
+      expect(writer).toHaveBeenCalledWith(expect.objectContaining({ spot }));
+    }
+  });
+
+  test('the box starts where it was last left on this device', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    const first = render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await userEvent.click(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i }));
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    first.unmount();
+
+    // The next fish: private without being asked again...
+    const second = render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(41.0712, -71.8571));
+    const again = within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i });
+    expect(again).toBeChecked();
+    // ...until it is shared once, which is remembered the same way.
+    await userEvent.click(again);
+    await fillCatch({ species: 'Bluegill' });
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenLastCalledWith(expect.objectContaining({ spot: { lat: 41.0712, lng: -71.8571, isPrivate: false } }));
+    second.unmount();
+
+    render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(41.0712, -71.8571));
+    expect(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
+  });
+
+  test('ticking the box without posting changes nothing for next time', async () => {
+    useAuth.mockReturnValue(makeAuth());
+    const first = render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await userEvent.click(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i }));
+    first.unmount();
+
+    render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    expect(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
+  });
+
+  test('the spot can be left off the catch altogether, and put back', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const block = await spotBlock();
+    await userEvent.click(within(block).getByRole('button', { name: /leave the spot off this catch/i }));
+
+    expect(within(block).getByText(/left off: this catch goes up with no spot\./i)).toBeInTheDocument();
+    expect(within(block).queryByText('40.46120° N, 73.99770° W')).not.toBeInTheDocument();
+    expect(within(block).queryByTestId('spot-map')).not.toBeInTheDocument();
+    expect(within(block).queryByRole('checkbox')).not.toBeInTheDocument();
+
+    await userEvent.click(within(block).getByRole('button', { name: /put it back/i }));
+    expect(within(block).getByText('40.46120° N, 73.99770° W')).toBeInTheDocument();
+    await userEvent.click(within(block).getByRole('button', { name: /leave the spot off this catch/i }));
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
+  });
+
+  test('a photo that doesn\'t say where offers nothing, and nothing is sent', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoNowhere());
+    // (The date still comes off it, which is how we know it has been read.)
+    await waitFor(() => expect(screen.getByText(/grabbed from the photo/i)).toBeInTheDocument());
+    expect(screen.queryByRole('group', { name: 'Spot caught' })).not.toBeInTheDocument();
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
+  });
+
+  test('with no photo at all there is no spot to send', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ file: null, spot: null }));
+  });
+
+  test('another photo brings its own spot, or takes the last one away', async () => {
+    useAuth.mockReturnValue(makeAuth());
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977, 'first.jpg'));
+    expect(within(await spotBlock()).getByText('40.46120° N, 73.99770° W')).toBeInTheDocument();
+    await userEvent.click(within(await spotBlock()).getByRole('button', { name: /leave the spot off this catch/i }));
+
+    // A new photo is a new question: its spot is offered, not left off because the last one was.
+    await pickPhoto(photoAt(41.0712, -71.8571, 'second.jpg'));
+    await waitFor(async () => expect(within(await spotBlock()).getByText('41.07120° N, 71.85710° W')).toBeInTheDocument());
+    expect(screen.queryByText('40.46120° N, 73.99770° W')).not.toBeInTheDocument();
+
+    await pickPhoto(photoNowhere());
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Spot caught' })).not.toBeInTheDocument());
+  });
+
+  test('a retry after one place failed sends the same spot to what is left', async () => {
+    const submitTournamentEntry = jest.fn()
+      .mockResolvedValueOnce({ error: new Error('Network hiccup.') })
+      .mockResolvedValueOnce({ error: null, entry: { id: 'e-1' } });
+    const auth = makeAuth({ submitTournamentEntry });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await userEvent.click(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i }));
+    await fillCatch();
+    await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
+    await userEvent.type(screen.getByLabelText(/length/i), '22');
+    await submit();
+    expect(await screen.findByText('Fluke Derby: Network hiccup.')).toBeInTheDocument();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+
+    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true };
+    expect(submitTournamentEntry).toHaveBeenNthCalledWith(1, expect.objectContaining({ spot }));
+    expect(submitTournamentEntry).toHaveBeenNthCalledWith(2, expect.objectContaining({ spot }));
+  });
+
+  test('if the catch went in but its spot couldn\'t be saved, the form says so', async () => {
+    const auth = makeAuth({ logFishYearCatch: jest.fn().mockResolvedValue({ error: null, catchEntry: { id: 'fy-1' }, spotFailed: true }) });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await spotBlock();
+    await fillCatch();
+    await submit();
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(within(done).getByText(/the catch is in, but its spot couldn't be saved with it\./i)).toBeInTheDocument();
+  });
+
+  test('and says nothing of the kind when it was', async () => {
+    useAuth.mockReturnValue(makeAuth());
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await spotBlock();
+    await fillCatch();
+    await submit();
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(within(done).queryByText(/couldn't be saved/i)).not.toBeInTheDocument();
+  });
 });

@@ -415,3 +415,20 @@ describe('your personal bests and species checklist', () => {
     expect(screen.getByRole('button', { name: /species checklist/i })).toHaveAttribute('aria-expanded', 'true');
   });
 });
+
+// Your own bests come from the provider with their spots on them (it reads them at sign-in),
+// and the provider keeps them up to date when a spot is changed, so this page passes nothing on.
+test('a personal best of yours whose photo said where it was taken wears its spot, private or shared', async () => {
+  useAuth.mockReturnValue(makeBaseAuth({ personalBests: [
+    { id: 'pb-1', user_id: 'user-1', species: 'Striped Bass', size_label: '38 in', caught_at: '2026-06-12', photo_url: '', spot: { id: 's1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: true } },
+    { id: 'pb-2', user_id: 'user-1', species: 'Fluke', size_label: '22 in', caught_at: '2026-07-12', photo_url: '', spot: { id: 's2', user_id: 'user-1', lat: 40.5, lng: -74, is_private: false } },
+    { id: 'pb-3', user_id: 'user-1', species: 'Tautog', size_label: '18 in', caught_at: '2026-10-12', photo_url: '' },
+  ] }));
+  renderProfile();
+  const labelOn = (species) => screen.getAllByText(species).map((node) => node.closest('.angler-best')).find(Boolean).querySelector('.spot-caught');
+  expect(labelOn('Striped Bass')).toHaveTextContent(/spot caught.*private/i);
+  expect(labelOn('Fluke')).toHaveTextContent(/^Spot caught$/);
+  expect(labelOn('Tautog')).toBeNull();
+  await userEvent.click(labelOn('Striped Bass'));
+  expect(screen.getByRole('dialog', { name: "Spot caught: Andre's Striped Bass" })).toHaveTextContent('Only you can see this spot.');
+});
