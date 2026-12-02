@@ -24,8 +24,14 @@ import { rememberYearOfFishSeen } from './components/YearOfFishBanner';
 
 const initial = (name) => String(name || 'A').trim().slice(0, 1).toUpperCase();
 
-function Sticker({ icon, className = '' }) {
-  return <span className={`yof-art ${className}`} aria-hidden="true"><FishIllustration species={icon} /></span>;
+// A slide's picture has the room its words leave, and is as big as that room allows: the
+// stylesheet fits the fish into the room itself, tilt and shadow counted, so it fills a tall
+// phone and is never cut off by the slide's edge (on the owner's phone every fish had its
+// nose shaved, and half the screen was empty above it).
+// (A `spare` fish is extra to its slide — a short list has its rows too — and asks for no room
+// of its own: it is drawn where the slide has room left for it, and not on a cramped one.)
+function Sticker({ icon, spare = false }) {
+  return <span className={spare ? 'yof-art is-spare' : 'yof-art'} aria-hidden="true"><FishIllustration species={icon} /></span>;
 }
 
 // A photo the member posted, in a frame. Until it has arrived — and for good where there is
@@ -34,9 +40,21 @@ function Snapshot({ slide }) {
   const [arrived, setArrived] = useState(false);
   if (!slide.photo) return <Sticker icon={slide.icon} />;
   return <>
-    <span className={arrived ? 'yof-photo' : 'yof-photo is-waiting'}><Photo src={slide.photo} alt={slide.alt} fallback={null} onLoad={() => setArrived(true)} /></span>
+    <span className={arrived ? 'yof-shot' : 'yof-shot is-waiting'}><Photo src={slide.photo} alt={slide.alt} fallback={null} onLoad={() => setArrived(true)} /></span>
     {!arrived && <Sticker icon={slide.icon} />}
   </>;
+}
+
+// What was left off the end of a list is said under the list, where it can't be added to the
+// number at the top of the slide.
+function More({ text }) {
+  return text ? <p className="yof-more">{text}</p> : null;
+}
+
+// The arrow on Share. Drawn, because the character for it is one a phone may swap for an
+// emoji (on the owner's it was a blue square).
+function OutArrow() {
+  return <svg className="yof-out" viewBox="0 0 12 12" width="13" height="13" aria-hidden="true" focusable="false"><path d="M2.6 9.4 9.3 2.7M4.2 2.6h5.2v5.2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" /></svg>;
 }
 
 // Somebody from the crew: whoever came on the most trips, or liked the most catches.
@@ -72,20 +90,34 @@ function MonthBoard({ months }) {
   </ol>;
 }
 
-function Rows({ items }) {
-  return <ul className="yof-rows">{items.map((item) => <li key={item.id}><strong>{item.label}</strong><span>{item.detail}</span></li>)}</ul>;
+// A list of what was done (the bests, the boards). A short one would leave the slide empty
+// (one personal best was a single row at the foot of a blank screen), so the fish it is about
+// is drawn over it; a long one is its own picture.
+const SHORT_LIST = 3;
+function Rows({ slide }) {
+  return <>
+    {slide.icon && slide.list.length <= SHORT_LIST && <Sticker icon={slide.icon} spare />}
+    <ul className="yof-rows">{slide.list.map((item) => <li key={item.id}><strong>{item.label}</strong><span>{item.detail}</span></li>)}</ul>
+    <More text={slide.more} />
+  </>;
 }
 
 // What a slide shows under its words.
 function Picture({ slide }) {
   switch (slide.key) {
+    // (A long lineup's rows are its picture, and open out to fill the slide. A short one would
+    // leave it empty, so the fish caught most is drawn over it.)
     case 'species':
-      return <ul className="yof-lineup">{slide.species.map((one) => <li key={one.name}><FishIllustration species={one.icon} /><strong>{one.name}</strong><span>×{one.count}</span></li>)}</ul>;
+      return <>
+        {slide.species.length <= SHORT_LIST && slide.icon && <Sticker icon={slide.icon} spare />}
+        <ul className="yof-lineup" style={{ '--rows': slide.species.length }}>{slide.species.map((one) => <li key={one.name}><FishIllustration species={one.icon} /><strong>{one.name}</strong><span>×{one.count}</span></li>)}</ul>
+        <More text={slide.more} />
+      </>;
     case 'season': return <SeasonChart chart={slide.chart} />;
     case 'fishYear': return <MonthBoard months={slide.months} />;
     case 'biggest': return <Snapshot slide={slide} />;
     case 'bests':
-    case 'tournaments': return <Rows items={slide.list} />;
+    case 'tournaments': return <Rows slide={slide} />;
     case 'trips': return <>{slide.buddy && <Person person={slide.buddy} />}<Sticker icon={slide.icon} /></>;
     case 'crew': return <>{slide.fan && <Person person={slide.fan} />}<Snapshot slide={slide} /></>;
     default: return slide.icon ? <Sticker icon={slide.icon} /> : null;
@@ -95,8 +127,8 @@ function Picture({ slide }) {
 // The last slide is a card to keep: the year in a handful of numbers, made to be a screenshot.
 function Keepsake({ slide }) {
   return <div className="yof-body is-summary">
-    <div className="yof-card">
-      <Sticker icon={slide.icon} />
+    <div className="yof-card" style={{ '--rows': Math.ceil(slide.stats.length / 2) }}>
+      <span className="yof-card-fish" aria-hidden="true"><FishIllustration species={slide.icon} /></span>
       <p className="yof-eyebrow">{slide.eyebrow}</p>
       <h2 className="yof-headline"><span className="yof-title">{slide.title}</span></h2>
       <p className="yof-type">{slide.lines[0]}</p>
@@ -256,7 +288,7 @@ function Story({ today = localToday() }) {
           <Slide slide={slide} />
           {index === 0 && <p className="yof-hint" aria-hidden="true">Tap to start <span>→</span></p>}
           {atEnd && <div className="yof-actions">
-            <button type="button" className="button button-primary" onClick={share}>Share it <span aria-hidden="true">↗</span></button>
+            <button type="button" className="button button-primary" onClick={share}>Share it <OutArrow /></button>
             <button type="button" className="button button-quiet" onClick={() => go(0)}>Watch again <span aria-hidden="true">↺</span></button>
             {shared && <p className="yof-shared" role="status">{shared}</p>}
           </div>}

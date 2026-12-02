@@ -151,9 +151,29 @@ describe('a full year', () => {
 
   test('the species, the five caught most with their stickers', () => {
     const lineup = slide(review, 'species');
-    expect(lineup).toMatchObject({ figure: '6', title: 'different species.', lines: ['And 1 more besides.'] });
+    // How many more there were goes under the list (`more`), never under the count: on a
+    // phone "9 different species. And 4 more besides." read as thirteen.
+    expect(lineup).toMatchObject({ figure: '6', title: 'different species.', lines: [], more: 'And 1 more besides.' });
     expect(lineup.species.map((one) => one.name)).toEqual(['Fluke / Flounder', 'Striped Bass', 'Bluefish', 'Brown Trout', 'Yellow Perch']);
     expect(lineup.species.every((one) => one.icon)).toBe(true);
+    // The fish caught most stands for the slide (the page draws it big where the lineup is short).
+    expect(lineup.icon).toBe(lineup.species[0].icon);
+  });
+
+  test('five species or fewer leave nothing to say under the lineup', () => {
+    const few = build({ fishYearCatches: YEAR.fishYearCatches.filter((row) => row.user_id !== ME || ['Striped Bass', 'Bluefish'].includes(row.species)), tripCatches: [], tournamentEntries: [], personalBests: [] });
+    expect(slide(few, 'species')).toMatchObject({ figure: '2', more: '' });
+  });
+
+  test('the lists say which fish stands for them, and what was left off their end', () => {
+    // The bests are in the order they were set: the first one's fish is the slide's.
+    expect(slide(review, 'bests')).toMatchObject({ lines: [], more: '', icon: 'browntrout' });
+    expect(slide(review, 'bests').list).toHaveLength(3);
+    // The board the headline is about is the striper one.
+    expect(slide(review, 'tournaments')).toMatchObject({ more: '', icon: 'stripedbass' });
+    const many = build({ personalBests: ['Striped Bass', 'Bluefish', 'Tautog', 'Brown Trout', 'Yellow Perch', 'Fluke / Flounder', 'Bluegill'].map((species, index) => ({ id: `pb-${index}`, user_id: ME, species, size_label: '20 in', caught_at: `2026-0${index + 1}-10`, photo_url: '', created_at: `2026-0${index + 1}-10T12:00:00Z` })) });
+    expect(slide(many, 'bests')).toMatchObject({ figure: '7', lines: [], more: 'And 2 more.' });
+    expect(slide(many, 'bests').list).toHaveLength(5);
   });
 
   test('the month that had the most, with a bar for every month', () => {
