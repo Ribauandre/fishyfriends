@@ -3,10 +3,12 @@ import { useAuth } from '../context/AuthContext';
 import FishIllustration from './FishIllustration';
 import Photo from './Photo';
 import LogCatchModal from './LogCatchModal';
+import SpotCaught from './SpotCaught';
 import speciesIcon from '../utils/speciesOptions';
 import { catchRecap } from '../utils/tripMath';
 import { localToday } from './TripFormModal';
 import { dateWithin } from '../utils/catchDestinations';
+import { applySpotChange } from '../utils/catchSpots';
 
 export default function TripCatches({ trip, canLog, isCreator }) {
   const { user, listTripCatches, deleteTripCatch } = useAuth();
@@ -54,6 +56,7 @@ export default function TripCatches({ trip, canLog, isCreator }) {
         {c.photo_url ? <Photo src={c.photo_url} alt={`${c.angler_name}'s ${c.species}`} fallback={<FishIllustration species={speciesIcon(c.species)} />} /> : <FishIllustration species={speciesIcon(c.species)} />}
         <strong>{c.species}{c.length_in ? ` · ${Number(c.length_in)}"` : ''}</strong>
         <span className="muted-label">{c.angler_name}{c.caught_at ? ` · ${c.caught_at}` : ''}</span>
+        {c.spot && <SpotCaught spot={c.spot} title={`${c.angler_name}'s ${c.species}`} onChange={(change) => setCatches((previous) => applySpotChange(previous, change))} />}
         {(c.user_id === user?.id || isCreator) && <button className="license-remove" type="button" onClick={() => handleDelete(c.id)} aria-label={`Delete ${c.angler_name}'s ${c.species}`}>×</button>}
       </li>)}
     </ul>}

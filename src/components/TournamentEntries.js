@@ -4,12 +4,14 @@ import ImageLightbox from './ImageLightbox';
 import Photo from './Photo';
 import LikeButton from './LikeButton';
 import PostMenu from './PostMenu';
+import SpotCaught from './SpotCaught';
 import TournamentEntryComments from './TournamentEntryComments';
 import speciesIcon from '../utils/speciesOptions';
 
-function TournamentEntryRow({ entry, place, unit, tournamentId, currentUserId, onDelete, highlighted, highlightCommentId }) {
+function TournamentEntryRow({ entry, place, unit, tournamentId, currentUserId, onDelete, highlighted, highlightCommentId, onSpotChange }) {
   const [open, setOpen] = useState(Boolean(highlighted));
   const [imageOpen, setImageOpen] = useState(false);
+  const spot = entry.spot ? <SpotCaught spot={entry.spot} title={`${entry.angler_name}'s ${entry.species}`} onChange={onSpotChange} /> : null;
   const ref = useRef(null);
 
   useEffect(() => {
@@ -36,15 +38,16 @@ function TournamentEntryRow({ entry, place, unit, tournamentId, currentUserId, o
         <span className="eyebrow">CATCH PROOF</span>
         <h3>{entry.angler_name}'s entry</h3>
         <p>{entry.size} {unit === 'lb' ? 'lbs' : 'inches'} of {entry.species}{entry.caught_at ? `, logged ${entry.caught_at}` : ''}.</p>
+        {spot}
         <LikeButton targetType="tournament_entry" targetId={entry.id} ownerId={entry.user_id} />
         <TournamentEntryComments entryId={entry.id} ownerId={entry.user_id} defaultOpen={highlighted} highlightCommentId={highlighted ? highlightCommentId : null} />
       </div>
     </div>}
-    {imageOpen && <ImageLightbox src={entry.photo_url} alt={`${entry.angler_name}'s expanded ${entry.species}`} label={`${entry.angler_name}'s catch photo`} onClose={() => setImageOpen(false)} />}
+    {imageOpen && <ImageLightbox src={entry.photo_url} alt={`${entry.angler_name}'s expanded ${entry.species}`} label={`${entry.angler_name}'s catch photo`} onClose={() => setImageOpen(false)} caption={spot} />}
   </div>;
 }
 
-export default function TournamentEntries({ entries, unit, tournamentId, currentUserId, onDelete, highlightId, highlightCommentId }) {
+export default function TournamentEntries({ entries, unit, tournamentId, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }) {
   if (!entries.length) return <div className="empty-state"><FishIllustration species="flounder" className="empty-state-sticker" /><p className="month-empty">No entries yet. Somebody's gotta break the ice.</p></div>;
   return <div className="leaderboard-panel">
     <div className="leaderboard-labels"><span>RANK / ANGLER</span><span>SIZE</span><span>DATE</span></div>
@@ -58,6 +61,7 @@ export default function TournamentEntries({ entries, unit, tournamentId, current
       onDelete={onDelete}
       highlighted={entry.id === highlightId}
       highlightCommentId={highlightCommentId}
+      onSpotChange={onSpotChange}
     />)}
   </div>;
 }

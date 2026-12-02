@@ -4,8 +4,9 @@ import { useAuth } from './context/AuthContext';
 import FishIllustration from './components/FishIllustration';
 import AnglerBestItem from './components/AnglerBestItem';
 import Photo from './components/Photo';
+import { applySpotChange } from './utils/catchSpots';
 
-function AnglerCard({ profile, personalBests, isYou, onDelete, highlightBestId, highlightCommentId }) {
+function AnglerCard({ profile, personalBests, isYou, onDelete, highlightBestId, highlightCommentId, onSpotChange }) {
   const containsHighlight = personalBests.some((best) => best.id === highlightBestId);
   const [open, setOpen] = useState(containsHighlight);
 
@@ -37,6 +38,7 @@ function AnglerCard({ profile, personalBests, isYou, onDelete, highlightBestId, 
         onDelete={onDelete}
         highlighted={best.id === highlightBestId}
         highlightCommentId={best.id === highlightBestId ? highlightCommentId : null}
+        onSpotChange={onSpotChange}
       />)}
     </div>}
   </article>;
@@ -57,9 +59,16 @@ export default function Anglers() {
       : entry));
   }
 
+  // (A spot's poster made it private, shared it or took it off: every best of theirs from
+  // that place follows.)
+  const handleSpotChange = (change) => setRoster((previous) => previous && previous.map((entry) => {
+    const personalBests = applySpotChange(entry.personalBests, change);
+    return personalBests === entry.personalBests ? entry : { ...entry, personalBests };
+  }));
+
   useEffect(() => {
     let active = true;
-    listAnglers().then((data) => { if (active) setRoster(data); });
+    listAnglers({ spots: true }).then((data) => { if (active) setRoster(data); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -92,6 +101,7 @@ export default function Anglers() {
         personalBests={personalBests}
         isYou={profile.id === user?.id}
         onDelete={handleDeleteBest}
+        onSpotChange={handleSpotChange}
         highlightBestId={highlightBestId}
         highlightCommentId={highlightCommentId}
       />)}

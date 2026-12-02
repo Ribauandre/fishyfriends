@@ -5,13 +5,16 @@ import Photo from './Photo';
 import LikeButton from './LikeButton';
 import PersonalBestComments from './PersonalBestComments';
 import PostMenu from './PostMenu';
+import SpotCaught from './SpotCaught';
 import iconFor from '../utils/speciesOptions';
 
 // One personal best: photo (or the species art), size and date, likes and comments. Used on
 // an angler's card on Crew and in your own bests on Profile; a shared link or a notification
-// highlights it and scrolls it into view.
-export default function AnglerBestItem({ best, profile, anglerName, isOwner, onDelete, highlighted, highlightCommentId }) {
+// highlights it and scrolls it into view. A best whose photo said where it was taken has its
+// spot caught under its size (`onSpotChange` is the page's, for when its poster changes it).
+export default function AnglerBestItem({ best, profile, anglerName, isOwner, onDelete, highlighted, highlightCommentId, onSpotChange }) {
   const [imageOpen, setImageOpen] = useState(false);
+  const spot = best.spot ? <SpotCaught spot={best.spot} title={`${anglerName}'s ${best.species}`} onChange={onSpotChange} /> : null;
   const ref = useRef(null);
 
   function scrollToSelf() {
@@ -37,9 +40,10 @@ export default function AnglerBestItem({ best, profile, anglerName, isOwner, onD
       <span className="personal-best-tag">Personal best</span>
       <strong>{best.species}</strong>
       <span>{best.size_label || 'size unknown'}{best.caught_at ? ` · ${best.caught_at}` : ''}</span>
+      {spot}
       <LikeButton targetType="personal_best" targetId={best.id} ownerId={profile.id} />
       <PersonalBestComments personalBestId={best.id} ownerId={profile.id} defaultOpen={highlighted} highlightCommentId={highlightCommentId} />
     </div>
-    {imageOpen && <ImageLightbox src={best.photo_url} alt={`${profile.display_name}'s expanded ${best.species}`} label={`${anglerName}'s ${best.species} photo`} onClose={() => setImageOpen(false)} />}
+    {imageOpen && <ImageLightbox src={best.photo_url} alt={`${profile.display_name}'s expanded ${best.species}`} label={`${anglerName}'s ${best.species} photo`} onClose={() => setImageOpen(false)} caption={spot} />}
   </div>;
 }

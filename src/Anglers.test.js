@@ -178,3 +178,68 @@ test('logging and the species checklist live on Profile now; Crew links there', 
   expect(screen.queryByRole('button', { name: /species checklist/i })).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: /your personal bests/i })).toHaveAttribute('href', '/profile#personal-bests');
 });
+
+// Spot caught (components/SpotCaught.js): a personal best whose photo said where it was taken.
+describe('spot caught', () => {
+  const place = { lat: 40.4612, lng: -73.9977 };
+  const spotted = () => [
+    { profile: { id: 'user-1', display_name: 'Andre', home_water: 'Raritan Bay', favorite_species: '' }, personalBests: [
+      { id: 'pb-1', user_id: 'user-1', species: 'Striped Bass', size_label: '38 in', caught_at: '2026-06-12', photo_url: '', spot: { id: 's1', user_id: 'user-1', ...place, is_private: false } },
+      { id: 'pb-3', user_id: 'user-1', species: 'Bluefish', size_label: '30 in', caught_at: '2026-06-12', photo_url: '', spot: { id: 's3', user_id: 'user-1', ...place, is_private: false } },
+    ] },
+    { profile: { id: 'user-2', display_name: 'Kevin', home_water: 'Delaware River', favorite_species: '' }, personalBests: [
+      { id: 'pb-2', user_id: 'user-2', species: 'Steelhead', size_label: '30 in', caught_at: '2026-01-16', photo_url: '', spot: { id: 's2', user_id: 'user-2', lat: 41.5, lng: -75.1, is_private: false } },
+      { id: 'pb-4', user_id: 'user-2', species: 'Walleye', size_label: '24 in', caught_at: '2026-02-16', photo_url: '' },
+    ] },
+  ];
+  const bestOf = (species) => screen.getByText(species).closest('.angler-best');
+  const labelOn = (species) => bestOf(species).querySelector('.spot-caught');
+  const openCard = async (name) => userEvent.click((await screen.findByText(name)).closest('button'));
+
+  test('the roster is asked for with its spots', async () => {
+    const auth = makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(spotted()) });
+    useAuth.mockReturnValue(auth);
+    renderAnglers();
+    await screen.findByText('Kevin');
+    expect(auth.listAnglers).toHaveBeenCalledWith({ spots: true });
+  });
+
+  test('a best with a spot wears the label, and opens it; one without has none', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(spotted()) }));
+    renderAnglers();
+    await openCard('Kevin');
+    expect(labelOn('Steelhead')).toHaveTextContent(/^Spot caught$/);
+    expect(labelOn('Walleye')).toBeNull();
+    await userEvent.click(labelOn('Steelhead'));
+    const dialog = screen.getByRole('dialog', { name: "Spot caught: Kevin's Steelhead" });
+    expect(dialog).toHaveTextContent('41.50000° N, 75.10000° W');
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  test('keeping my spot private marks each of my bests from that place', async () => {
+    const setCatchSpotPrivate = jest.fn(async (spot, isPrivate) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, isPrivate } }));
+    useAuth.mockReturnValue(makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(spotted()), setCatchSpotPrivate }));
+    renderAnglers();
+    await openCard('Andre');
+    await openCard('Kevin');
+    await userEvent.click(labelOn('Striped Bass'));
+    await userEvent.click(screen.getByRole('checkbox', { name: /keep this spot private/i }));
+
+    await waitFor(() => expect(labelOn('Striped Bass')).toHaveTextContent(/private/i));
+    expect(labelOn('Bluefish')).toHaveTextContent(/private/i);
+    expect(labelOn('Steelhead')).not.toHaveTextContent(/private/i);
+  });
+
+  test('taking it off removes the label from my bests there, and leaves the bests', async () => {
+    const removeCatchSpot = jest.fn(async (spot) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, removed: true } }));
+    useAuth.mockReturnValue(makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(spotted()), removeCatchSpot }));
+    renderAnglers();
+    await openCard('Andre');
+    await userEvent.click(labelOn('Bluefish'));
+    await userEvent.click(screen.getByRole('button', { name: /take the spot off/i }));
+
+    await waitFor(() => expect(labelOn('Bluefish')).toBeNull());
+    expect(labelOn('Striped Bass')).toBeNull();
+    expect(bestOf('Striped Bass')).toBeInTheDocument();
+  });
+});

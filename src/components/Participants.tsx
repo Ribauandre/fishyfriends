@@ -5,9 +5,14 @@ import ImageLightbox from './ImageLightbox';
 import Photo from './Photo';
 import LikeButton from './LikeButton';
 import PostMenu from './PostMenu';
+import SpotCaught from './SpotCaught';
 import speciesIcon from '../utils/speciesOptions';
 
-type Catch = { id: string; user_id: string; angler_name: string; angler_avatar_url?: string; month: string; species: string; caught_at: string | null; photo_url: string };
+// `spot`: where the catch's photo says it was taken, if its poster left that on (and, for
+// anybody else, shared it): components/SpotCaught.js.
+type Spot = { id: string; user_id: string; lat: number; lng: number; is_private: boolean };
+type Catch = { id: string; user_id: string; angler_name: string; angler_avatar_url?: string; month: string; species: string; caught_at: string | null; photo_url: string; spot?: Spot | null };
+type SpotChange = (change: unknown) => void;
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Groups a month's catches by angler (preserving first-appearance order) so a crew member
@@ -23,15 +28,15 @@ function groupByAngler(entries: Catch[]) {
   return order.map((userId) => groups[userId]);
 }
 
-function MonthDetail({ entries, currentUserId, onDelete, highlightId, highlightCommentId }: { entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null }) {
+function MonthDetail({ entries, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const groups = React.useMemo(() => groupByAngler(entries), [entries]);
   if (!entries.length) return <div className="empty-state"><FishIllustration species="smallmouth" className="empty-state-sticker" /><p className="month-empty">No catches yet. Somebody's gotta break the ice.</p></div>;
   return <div className="month-catches">{groups.map((group) => group.length === 1
-    ? <MonthCatch key={group[0].id} entry={group[0]} currentUserId={currentUserId} onDelete={onDelete} highlighted={group[0].id === highlightId} highlightCommentId={group[0].id === highlightId ? highlightCommentId : null} />
-    : <MonthCatchGroup key={group[0].user_id} entries={group} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} />)}</div>;
+    ? <MonthCatch key={group[0].id} entry={group[0]} currentUserId={currentUserId} onDelete={onDelete} highlighted={group[0].id === highlightId} highlightCommentId={group[0].id === highlightId ? highlightCommentId : null} onSpotChange={onSpotChange} />
+    : <MonthCatchGroup key={group[0].user_id} entries={group} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div>;
 }
 
-function MonthCatchGroup({ entries, currentUserId, onDelete, highlightId, highlightCommentId }: { entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null }) {
+function MonthCatchGroup({ entries, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const containsHighlight = highlightId ? entries.some((entry) => entry.id === highlightId) : false;
   const [open, setOpen] = React.useState(containsHighlight);
   React.useEffect(() => { if (containsHighlight) setOpen(true); }, [containsHighlight]);
@@ -43,13 +48,14 @@ function MonthCatchGroup({ entries, currentUserId, onDelete, highlightId, highli
       <span className="expand-icon">{open ? '−' : '+'}</span>
     </button>
     {open && <div className="catch-card-group-detail reveal-in">
-      {entries.map((entry) => <MonthCatch key={entry.id} entry={entry} currentUserId={currentUserId} onDelete={onDelete} highlighted={entry.id === highlightId} highlightCommentId={entry.id === highlightId ? highlightCommentId : null} />)}
+      {entries.map((entry) => <MonthCatch key={entry.id} entry={entry} currentUserId={currentUserId} onDelete={onDelete} highlighted={entry.id === highlightId} highlightCommentId={entry.id === highlightId ? highlightCommentId : null} onSpotChange={onSpotChange} />)}
     </div>}
   </div>;
 }
 
-function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightCommentId }: { entry: Catch; currentUserId?: string; onDelete: (id: string) => void; highlighted?: boolean; highlightCommentId?: string | null }) {
+function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightCommentId, onSpotChange }: { entry: Catch; currentUserId?: string; onDelete: (id: string) => void; highlighted?: boolean; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const [imageOpen, setImageOpen] = React.useState(false);
+  const spot = entry.spot ? <SpotCaught spot={entry.spot} title={`${entry.angler_name}'s ${entry.species}`} onChange={onSpotChange} /> : null;
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -68,25 +74,26 @@ function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightComm
       <div><strong>{entry.angler_name}</strong><span>{entry.caught_at || ''}</span></div>
     </div>
     <div className="catch-card-actions">
+      {spot && <div className="catch-card-spot">{spot}</div>}
       <LikeButton targetType="fish_year_catch" targetId={entry.id} ownerId={entry.user_id} />
       <FishYearCatchComments catchId={entry.id} ownerId={entry.user_id} defaultOpen={highlighted} highlightCommentId={highlightCommentId} />
     </div>
-    {imageOpen && <ImageLightbox src={entry.photo_url} alt={`${entry.angler_name}'s expanded ${entry.species}`} label={`${entry.angler_name}'s catch photo`} onClose={() => setImageOpen(false)} />}
+    {imageOpen && <ImageLightbox src={entry.photo_url} alt={`${entry.angler_name}'s expanded ${entry.species}`} label={`${entry.angler_name}'s catch photo`} onClose={() => setImageOpen(false)} caption={spot} />}
   </div>;
 }
 
-function MonthCard({ month, index, entries, currentUserId, onDelete, highlightId, highlightCommentId }: { month: string; index: number; entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null }) {
+function MonthCard({ month, index, entries, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { month: string; index: number; entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const containsHighlight = highlightId ? entries.some((entry) => entry.id === highlightId) : false;
   const [open, setOpen] = React.useState(index < 2 || containsHighlight);
-  return <div className={`month-card ${entries.length ? 'has-catches' : ''} ${open ? 'is-open' : ''}`}><button className="month-card-header" type="button" onClick={() => setOpen(!open)} aria-expanded={open}><span className="month-number">{String(index + 1).padStart(2, '0')}</span><span className="month-name"><strong>{month}</strong><small>{entries.length ? `${entries.length} catches logged` : 'Waiting for a catch'}</small></span><span className={`month-state ${entries.length ? 'complete' : ''}`}>{entries.length ? '✓' : '—'}</span><span className="expand-icon">{open ? '−' : '+'}</span></button>{open && <div className="month-card-detail reveal-in"><MonthDetail entries={entries} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} /></div>}</div>;
+  return <div className={`month-card ${entries.length ? 'has-catches' : ''} ${open ? 'is-open' : ''}`}><button className="month-card-header" type="button" onClick={() => setOpen(!open)} aria-expanded={open}><span className="month-number">{String(index + 1).padStart(2, '0')}</span><span className="month-name"><strong>{month}</strong><small>{entries.length ? `${entries.length} catches logged` : 'Waiting for a catch'}</small></span><span className={`month-state ${entries.length ? 'complete' : ''}`}>{entries.length ? '✓' : '—'}</span><span className="expand-icon">{open ? '−' : '+'}</span></button>{open && <div className="month-card-detail reveal-in"><MonthDetail entries={entries} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} /></div>}</div>;
 }
 
-export default function Participants({ catches, currentUserId, onDelete, highlightId, highlightCommentId }: { catches: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null }) {
+export default function Participants({ catches, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { catches: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const entries = React.useMemo(() => {
     const grouped: Record<string, Catch[]> = {};
     for (const entry of catches) grouped[entry.month] = [...(grouped[entry.month] || []), entry];
     return grouped;
   }, [catches]);
   const currentParticipants = Array.from(new Set(catches.map((entry) => entry.angler_name)));
-  return <div className="participants-panel"><div className="participant-summary"><div><strong>{currentParticipants.length}</strong><span>active anglers</span></div><div><strong>{Object.values(entries).filter((monthEntries) => monthEntries.length).length.toString().padStart(2, '0')}</strong><span>months complete</span></div><div><strong>{12 - Object.values(entries).filter((monthEntries) => monthEntries.length).length}</strong><span>months ahead</span></div></div><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to inspect catches</span></div><div className="months-grid">{months.map((month, index) => <MonthCard key={month} month={month} index={index} entries={entries[month] || []} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} />)}</div></div></div>;
+  return <div className="participants-panel"><div className="participant-summary"><div><strong>{currentParticipants.length}</strong><span>active anglers</span></div><div><strong>{Object.values(entries).filter((monthEntries) => monthEntries.length).length.toString().padStart(2, '0')}</strong><span>months complete</span></div><div><strong>{12 - Object.values(entries).filter((monthEntries) => monthEntries.length).length}</strong><span>months ahead</span></div></div><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to inspect catches</span></div><div className="months-grid">{months.map((month, index) => <MonthCard key={month} month={month} index={index} entries={entries[month] || []} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div></div></div>;
 }

@@ -2656,6 +2656,410 @@ describe('passkeys: Face ID, Touch ID or a screen lock instead of the password',
   });
 });
 
+// Spot caught (migration 0050): where a catch's photo says it was taken. Who may read a spot
+// is the database's to decide (supabase/security/attack-tests.mjs); what is tested here is
+// what this code asks it for and writes to it.
+describe('spot caught (where a catch\'s photo says it was taken)', () => {
+  const photo = () => new File(['bytes'], 'fish.jpg', { type: 'image/jpeg' });
+  const place = { lat: 40.4612, lng: -73.9977 };
+  const builders = (table) => __mock.current.fromCalls.map((name, index) => (name === table ? __mock.current.from.mock.results[index].value : null)).filter(Boolean);
+  const savedSpot = (more = {}) => ({ data: { id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false, ...more }, error: null });
+
+  async function signedInWithBests(bests, spots = null) {
+    __mock.setResponse('profiles', { data: fakeProfileRow, error: null });
+    __mock.setResponse('personal_bests', { data: bests, error: null });
+    __mock.setResponse('custom_species', { data: [], error: null });
+    if (spots) __mock.setResponse('catch_spots', { data: spots, error: null });
+    __mock.current.auth.getSession.mockResolvedValue({ data: { session: { user: fakeUser } } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.personalBests).toHaveLength(bests.length));
+    return result;
+  }
+
+  describe('saving one with a catch', () => {
+    test('a Fish Year catch with a photo keeps the spot handed over, shared unless said otherwise', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1', species: 'Striped Bass' }, error: null }]);
+      __mock.setResponse('catch_spots', savedSpot());
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Striped Bass', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } });
+
+      expect(response.error).toBeNull();
+      const [spots] = builders('catch_spots');
+      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      // The catch comes back with its spot on it, for the page that is showing the board.
+      expect(response.catchEntry).toEqual({ id: 'fy-1', species: 'Striped Bass', spot: { id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false } });
+      expect(response.spotFailed).toBeUndefined();
+    });
+
+    test('kept private when the poster says so', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_spots', savedSpot({ is_private: true }));
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: true } });
+
+      expect(builders('catch_spots')[0].insert).toHaveBeenCalledWith(expect.objectContaining({ is_private: true }));
+      expect(response.catchEntry.spot.is_private).toBe(true);
+    });
+
+    test('a position is rounded to five decimal places before it is sent', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_spots', savedSpot());
+
+      await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { lat: 40.123456789, lng: -74.987654321 } });
+
+      expect(builders('catch_spots')[0].insert).toHaveBeenCalledWith(expect.objectContaining({ lat: 40.12346, lng: -74.98765 }));
+    });
+
+    test('a spot comes off a photo: with no photo, none is saved whatever is handed over', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', spot: { ...place, isPrivate: false } });
+
+      expect(response.error).toBeNull();
+      expect(__mock.current.fromCalls).not.toContain('catch_spots');
+      expect(response.catchEntry).toEqual({ id: 'fy-1' });
+    });
+
+    test('with no spot handed over, or one that is no position, nothing is saved', async () => {
+      const result = await setupSignedIn();
+      for (const spot of [null, undefined, { lat: 0, lng: 0 }, { lat: 91, lng: 10 }, { lat: 'north', lng: 'west' }]) {
+        __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+        // eslint-disable-next-line no-await-in-loop
+        const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot });
+        expect(response.error).toBeNull();
+        expect(response.spotFailed).toBeUndefined();
+      }
+      expect(__mock.current.fromCalls).not.toContain('catch_spots');
+    });
+
+    test('a spot that can\'t be saved never fails the catch: the catch is in, and the form is told', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_spots', { data: null, error: new Error('permission denied for table catch_spots') });
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: true } });
+
+      expect(response.error).toBeNull();
+      expect(response.catchEntry).toEqual({ id: 'fy-1' });
+      expect(response.spotFailed).toBe(true);
+    });
+
+    test('a catch that isn\'t logged leaves no spot behind', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: null, error: new Error('db is down') }]);
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { ...place } });
+
+      expect(response.error.message).toBe('db is down');
+      expect(__mock.current.fromCalls).not.toContain('catch_spots');
+    });
+
+    test('a tournament entry and a trip catch each keep it under their own column', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('tournament_entries', { data: { id: 'entry-1' }, error: null });
+      __mock.setResponse('trip_catches', { data: { id: 'tc-1' }, error: null });
+      __mock.setResponse('catch_spots', savedSpot());
+
+      const entered = await result.current.submitTournamentEntry({ tournamentId: 't1', species: 'Fluke', size: 22, caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } });
+      const onTrip = await result.current.logTripCatch({ tripId: 'trip-1', species: 'Fluke', lengthIn: 22, caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } });
+
+      const [first, second] = builders('catch_spots');
+      expect(first.insert).toHaveBeenCalledWith({ user_id: 'user-1', tournament_entry_id: 'entry-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(second.insert).toHaveBeenCalledWith({ user_id: 'user-1', trip_catch_id: 'tc-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(entered.entry.spot).toEqual(expect.objectContaining(place));
+      expect(onTrip.tripCatch.spot).toEqual(expect.objectContaining(place));
+    });
+  });
+
+  describe('a personal best', () => {
+    test('a new best with a photo keeps its spot, and the best in hand carries it', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('personal_bests', { data: { id: 'pb-new', species: 'Striped Bass' }, error: null });
+      __mock.setResponse('catch_spots', savedSpot());
+
+      const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '38 in', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } }));
+
+      const [spots] = builders('catch_spots');
+      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-new', lat: 40.4612, lng: -73.9977, is_private: false });
+      // A first best has nothing to take off first.
+      expect(spots.delete).not.toHaveBeenCalled();
+      expect(response.bestEntry.spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      await waitFor(() => expect(result.current.personalBests.find((best) => best.id === 'pb-new').spot).toEqual(expect.objectContaining(place)));
+    });
+
+    test('beaten with a new photo, the old photo\'s spot goes before the new one is put on', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true }]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true }));
+      const before = builders('catch_spots').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '40 in' }, error: null });
+      __mock.setResponse('catch_spots', [{ data: null, error: null }, savedSpot({ id: 'spot-new' })]);
+      await act(async () => { await result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '40 in', caughtAt: '2026-07-01', file: photo(), spot: { ...place, isPrivate: false } }); });
+
+      const [removal, addition] = builders('catch_spots').slice(before);
+      expect(removal.delete).toHaveBeenCalled();
+      expect(removal.eq).toHaveBeenCalledWith('personal_best_id', 'pb-1');
+      expect(removal.eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(addition.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-new', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false }));
+    });
+
+    test('beaten with a new photo that says nothing of where, the old spot still goes', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: false }]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
+      const before = builders('catch_spots').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '40 in' }, error: null });
+      __mock.setResponse('catch_spots', { data: null, error: null });
+      await act(async () => { await result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '40 in', caughtAt: '2026-07-01', file: photo(), spot: null }); });
+
+      const after = builders('catch_spots').slice(before);
+      expect(after).toHaveLength(1);
+      expect(after[0].delete).toHaveBeenCalled();
+      expect(after[0].insert).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.personalBests[0].size_label).toBe('40 in'));
+      expect(result.current.personalBests[0].spot).toBeUndefined();
+    });
+
+    test('saved again with no new photo, it keeps the photo it had and the spot that came with it', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true }]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
+      const before = builders('catch_spots').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '31 in' }, error: null });
+      const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '31 in', caughtAt: '2026-07-01' }));
+
+      expect(builders('catch_spots')).toHaveLength(before);
+      expect(response.bestEntry.spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true });
+      await waitFor(() => expect(result.current.personalBests[0]).toEqual({ id: 'pb-1', species: 'Striped Bass', size_label: '31 in', spot: { id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true } }));
+    });
+  });
+
+  describe('reading them back', () => {
+    const rows = [{ id: 'fy-1', user_id: 'user-2', species: 'Fluke' }, { id: 'fy-2', user_id: 'user-1', species: 'Cod' }];
+
+    test('the Fish Year board asks for the spots on its catches, and each lands on its own catch', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false }], error: null });
+      const before = builders('catch_spots').length;
+
+      const board = await result.current.listFishYearCatches(2026, { spots: true });
+
+      const [asked] = builders('catch_spots').slice(before);
+      expect(asked.select).toHaveBeenCalledWith('id, user_id, fish_year_catch_id, lat, lng, is_private');
+      expect(asked.in).toHaveBeenCalledWith('fish_year_catch_id', ['fy-1', 'fy-2']);
+      // Nothing here asks for only the shared ones, or only this account's: which spots come
+      // back is the database's to decide, so this code can't get it wrong.
+      expect(asked.eq).not.toHaveBeenCalled();
+      expect(board[0].spot).toEqual({ id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(board[1]).toEqual(rows[1]);
+    });
+
+    test('Home and Profile read the same catches without asking for spots at all', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      const before = builders('catch_spots').length;
+
+      await expect(result.current.listFishYearCatches(2026)).resolves.toEqual(rows);
+
+      expect(builders('catch_spots')).toHaveLength(before);
+    });
+
+    test('a long board is asked about eighty catches at a time', async () => {
+      const result = await setupSignedIn();
+      const many = Array.from({ length: 170 }, (_, index) => ({ id: `fy-${index}`, user_id: 'user-2' }));
+      __mock.setResponse('fish_year_catches', { data: many, error: null });
+      __mock.setResponse('catch_spots', { data: [], error: null });
+      const before = builders('catch_spots').length;
+
+      await result.current.listFishYearCatches(2026, { spots: true });
+
+      const asked = builders('catch_spots').slice(before);
+      expect(asked.map((builder) => builder.in.mock.calls[0][1].length)).toEqual([80, 80, 10]);
+    });
+
+    test('spots that can\'t be read cost the board nothing but the spots', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      __mock.setResponse('catch_spots', { data: null, error: new Error('relation "catch_spots" does not exist') });
+      await expect(result.current.listFishYearCatches(2026, { spots: true })).resolves.toEqual(rows);
+
+      __mock.setResponse('catch_spots', () => { throw new Error('offline'); });
+      await expect(result.current.listFishYearCatches(2026, { spots: true })).resolves.toEqual(rows);
+    });
+
+    test('an empty board asks for no spots', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: [], error: null });
+      const before = builders('catch_spots').length;
+
+      await expect(result.current.listFishYearCatches(2026, { spots: true })).resolves.toEqual([]);
+
+      expect(builders('catch_spots')).toHaveLength(before);
+    });
+
+    test('the Crew page\'s bests, a tournament\'s entries and a trip\'s catches each bring theirs', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('profiles', { data: [fakeProfileRow, { id: 'user-2', display_name: 'Kevin' }], error: null });
+      __mock.setResponse('personal_bests', { data: [{ id: 'pb-2', user_id: 'user-2', species: 'Steelhead' }], error: null });
+      __mock.setResponse('tournament_entries', { data: [{ id: 'entry-1', user_id: 'user-2' }], error: null });
+      __mock.setResponse('trip_catches', { data: [{ id: 'tc-1', user_id: 'user-2' }], error: null });
+      __mock.setResponse('catch_spots', { data: [
+        { id: 's-pb', user_id: 'user-2', personal_best_id: 'pb-2', lat: 41, lng: -72, is_private: false },
+        { id: 's-entry', user_id: 'user-2', tournament_entry_id: 'entry-1', lat: 41.5, lng: -72.5, is_private: false },
+        { id: 's-trip', user_id: 'user-2', trip_catch_id: 'tc-1', lat: 42, lng: -73, is_private: false },
+      ], error: null });
+      const before = builders('catch_spots').length;
+
+      const roster = await result.current.listAnglers({ spots: true });
+      const entries = await result.current.listTournamentEntries('t1', { spots: true });
+      const tripCatches = await result.current.listTripCatches('trip-1');
+
+      expect(roster.find((entry) => entry.profile.id === 'user-2').personalBests[0].spot).toEqual({ id: 's-pb', user_id: 'user-2', lat: 41, lng: -72, is_private: false });
+      expect(entries[0].spot.id).toBe('s-entry');
+      expect(tripCatches[0].spot.id).toBe('s-trip');
+      expect(builders('catch_spots').slice(before).map((builder) => builder.in.mock.calls[0][0])).toEqual(['personal_best_id', 'tournament_entry_id', 'trip_catch_id']);
+    });
+
+    test('the roster a map invitation reads, and Home\'s look at who has entered, ask for none', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('profiles', { data: [fakeProfileRow], error: null });
+      __mock.setResponse('personal_bests', { data: [{ id: 'pb-1', user_id: 'user-1', species: 'Cod' }], error: null });
+      __mock.setResponse('tournament_entries', { data: [{ id: 'entry-1', user_id: 'user-2' }], error: null });
+      const before = builders('catch_spots').length;
+
+      await result.current.listAnglers();
+      await result.current.listTournamentEntries('t1');
+
+      expect(builders('catch_spots')).toHaveLength(before);
+    });
+  });
+
+  describe('changing one afterwards', () => {
+    const mine = { id: 'spot-1', user_id: 'user-1', ...place, is_private: false };
+
+    test('making a spot private makes it private wherever this account posted from that place', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }, { id: 'pb-2', species: 'Fluke' }], [
+        { id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false },
+        { id: 'spot-2', user_id: 'user-1', personal_best_id: 'pb-2', lat: 39.5, lng: -74.5, is_private: false },
+      ]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
+      const before = builders('catch_spots').length;
+      __mock.setResponse('catch_spots', { data: [{ id: 'spot-1' }, { id: 'spot-7' }], error: null });
+
+      const response = await act(async () => result.current.setCatchSpotPrivate(mine, true));
+
+      const [write] = builders('catch_spots').slice(before);
+      expect(write.update).toHaveBeenCalledWith({ is_private: true });
+      // By the place, not by one row's id; and only ever this account's own.
+      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977]]);
+      expect(response).toEqual({ error: null, change: { userId: 'user-1', lat: 40.4612, lng: -73.9977, isPrivate: true }, count: 2 });
+      // The bests this account holds follow: the one from that place, and not the other.
+      await waitFor(() => expect(result.current.personalBests[0].spot.is_private).toBe(true));
+      expect(result.current.personalBests[1].spot.is_private).toBe(false);
+    });
+
+    test('sharing it again is the same write the other way', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('catch_spots', { data: [{ id: 'spot-1' }], error: null });
+
+      const response = await act(async () => result.current.setCatchSpotPrivate({ ...mine, is_private: true }, false));
+
+      expect(builders('catch_spots').pop().update).toHaveBeenCalledWith({ is_private: false });
+      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, isPrivate: false });
+    });
+
+    test('taking a spot off takes it off every catch from that place', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false }]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
+      const before = builders('catch_spots').length;
+      __mock.setResponse('catch_spots', { data: [{ id: 'spot-1' }], error: null });
+
+      const response = await act(async () => result.current.removeCatchSpot(mine));
+
+      const [write] = builders('catch_spots').slice(before);
+      expect(write.delete).toHaveBeenCalled();
+      expect(write.update).not.toHaveBeenCalled();
+      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977]]);
+      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, removed: true });
+      await waitFor(() => expect(result.current.personalBests[0].spot).toBeUndefined());
+    });
+
+    test('somebody else\'s spot is asked about as this account\'s own, so the database changes nothing, and that is said', async () => {
+      const result = await setupSignedIn();
+      // (What comes back when no row of this account's matches: nothing.)
+      __mock.setResponse('catch_spots', { data: [], error: null });
+
+      const response = await act(async () => result.current.setCatchSpotPrivate({ id: 'spot-9', user_id: 'user-2', ...place, is_private: true }, false));
+
+      expect(builders('catch_spots').pop().eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(response.error.message).toMatch(/couldn't be changed/);
+      expect(response.change).toBeUndefined();
+    });
+
+    test('a refusal from the database is handed back as it is', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('catch_spots', { data: null, error: new Error('permission denied') });
+
+      await expect(result.current.removeCatchSpot(mine)).resolves.toEqual({ error: expect.objectContaining({ message: 'permission denied' }) });
+    });
+
+    test('something that is not a spot is turned away before anything is asked', async () => {
+      const result = await setupSignedIn();
+      const before = builders('catch_spots').length;
+
+      expect((await result.current.setCatchSpotPrivate(null, true)).error.message).toMatch(/no position/);
+      expect((await result.current.removeCatchSpot({ lat: 0, lng: 0 })).error.message).toMatch(/no position/);
+
+      expect(builders('catch_spots')).toHaveLength(before);
+    });
+  });
+
+  test('own bests carry their spots from sign-in, for the cards on Profile', async () => {
+    const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true }]);
+    await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: true }));
+  });
+
+  test('the app\'s first screen is not held for them: the bests are in hand before their spots have been read', async () => {
+    let answer;
+    __mock.setResponse('profiles', { data: fakeProfileRow, error: null });
+    __mock.setResponse('personal_bests', { data: [{ id: 'pb-1', species: 'Cod' }], error: null });
+    __mock.setResponse('custom_species', { data: [], error: null });
+    __mock.setResponse('catch_spots', () => new Promise((resolve) => { answer = resolve; }));
+    __mock.current.auth.getSession.mockResolvedValue({ data: { session: { user: fakeUser } } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.personalBests).toEqual([{ id: 'pb-1', species: 'Cod' }]);
+
+    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false }], error: null }); });
+    await waitFor(() => expect(result.current.personalBests[0].spot).toEqual(expect.objectContaining(place)));
+  });
+
+  test('spots that arrive after the account has signed out are put on nothing', async () => {
+    let answer;
+    __mock.setResponse('profiles', { data: fakeProfileRow, error: null });
+    __mock.setResponse('personal_bests', { data: [{ id: 'pb-1', species: 'Cod' }], error: null });
+    __mock.setResponse('custom_species', { data: [], error: null });
+    __mock.setResponse('catch_spots', () => new Promise((resolve) => { answer = resolve; }));
+    __mock.current.auth.getSession.mockResolvedValue({ data: { session: { user: fakeUser } } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.personalBests).toHaveLength(1));
+
+    const [, onChange] = [null, __mock.current.auth.onAuthStateChange.mock.calls[0][0]];
+    await act(async () => { await onChange('SIGNED_OUT', null); });
+    expect(result.current.personalBests).toEqual([]);
+
+    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true }], error: null }); });
+    expect(result.current.personalBests).toEqual([]);
+  });
+});
+
 describe('a member\'s Year of Fish', () => {
   // Every query made against a table since the mock was last reset, oldest first.
   const builders = (table) => __mock.current.from.mock.calls.map(([name], index) => (name === table ? __mock.current.from.mock.results[index].value : null)).filter(Boolean);
