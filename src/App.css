@@ -2469,11 +2469,9 @@ html.yof-open, html.yof-open body { overflow: hidden; }
 .yof-banner.is-seen strong { font-family: var(--font-head); font-size: 13px; font-weight: 800; letter-spacing: .1em; }
 .yof-banner.is-seen span { color: var(--mint); font-family: var(--font-head); font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
 @media (hover: hover) { .yof-banner.is-seen:hover { border-color: var(--mint); box-shadow: none; transform: none; } }
-.profile-year-link { display: block; margin-top: 18px; }
-/* While the Year of Fish is the admin's preview (REVIEW_AUDIENCE), each way in wears a tag. */
+/* While the Year of Fish is the admin's preview (REVIEW_AUDIENCE), Home's banner wears a tag. */
 .yof-preview-tag { align-self: flex-start; background: var(--deep); color: var(--mint); display: inline-block; font-family: var(--font-head); font-size: 10px; font-weight: 800; justify-self: start; letter-spacing: .14em; line-height: 1.2; padding: 5px 8px; text-transform: uppercase; }
-.yof-banner.is-seen .yof-preview-tag, .profile-year-preview { background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 10px; letter-spacing: .14em; }
-.profile-year-preview { margin-top: 8px; }
+.yof-banner.is-seen .yof-preview-tag { background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: 10px; letter-spacing: .14em; }
 @media (max-width: 800px) {
   .yof-banner { margin-top: 22px; padding: 16px 16px 18px; }
   .yof-banner { gap: 10px; }

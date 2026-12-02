@@ -1,10 +1,11 @@
 // When the Year of Fish (a member's year in review, src/YearOfFish.js) is put in front of
-// people, and which year it is about. Small and on its own so Home and Profile can ask
-// without pulling in the review itself.
+// people, and which year it is about. Small and on its own so Home can ask without pulling in
+// the review itself.
 //
 // It is offered through December, for the year that is ending ("so far": it keeps counting
 // until New Year's Eve), and through January, for the year that just ended. The rest of the
-// year it is still there to be opened — the year so far — but nothing points at it.
+// year it isn't there at all: the owner wanted it "special to this time of year", so there is
+// no link to it on Profile (there was, all year round) and its address goes Home.
 
 // Who it is in front of. 'members' is everybody in the club, and is what it has been since the
 // owner said "Open it" (2 December 2026), having looked at their own year on their own phone
@@ -19,7 +20,7 @@
 // never from a name or an address written down here.
 export const REVIEW_AUDIENCE = 'members';
 
-// Whether somebody is shown the Year of Fish at all: the banner, the link and the page ask this.
+// Whether somebody is one of the people it is in front of: the banner and the page ask this.
 export const reviewOpenTo = ({ isAdmin } = {}, audience = REVIEW_AUDIENCE) => audience === 'members' || Boolean(isAdmin);
 
 // While it is a preview the ways in say so, so the admin knows the crew can't see them yet.
@@ -50,3 +51,12 @@ export function reviewYear(param, today) {
 
 // A year is closed once its last day has gone by, where the viewer is.
 export const yearIsOver = (year, today) => String(today) > `${year}-12-31`;
+
+// Whether the story is there to be opened today, by this person: in its season, by whoever it
+// is in front of. Out of season it is there for nobody — with one exception, which is what a
+// preview before the season is for: under a preview the admin can open it by its address at
+// any time of year (there is no banner to lead them to it then).
+export function reviewAvailable({ isAdmin } = {}, today, audience = REVIEW_AUDIENCE) {
+  if (!reviewOpenTo({ isAdmin }, audience)) return false;
+  return reviewSeason(today).featured || (reviewIsPreview(audience) && Boolean(isAdmin));
+}

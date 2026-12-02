@@ -83,7 +83,7 @@ function App() {
       {/* One route for the list and for a river's own page, so what was read from USGS for the one is still there for the other. */}
       <Route path="/gauges/:siteNo?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reading the gauges...</div>}><RiverGauges /></React.Suspense></ProtectedRoute>} />
       <Route path="/fishing-game" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Loading your dock...</div>}><FishingGame /></React.Suspense></ProtectedRoute>} />
-      {/* A member's year in review: the season's own year, or the one the address names. */}
+      {/* A member's year in review, there in December and January (out of its season the page sends this address Home): the season's own year, or the one the address names. */}
       <Route path="/year-of-fish/:year?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reeling in your year...</div>}><YearOfFish /></React.Suspense></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
       <Route path="/admin/bugs" element={<Navigate to="/admin" replace />} />

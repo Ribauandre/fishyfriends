@@ -24,5 +24,6 @@ export function seasonFor() {
     ...actual,
     reviewOpenTo: (who, asked = current()) => actual.reviewOpenTo(who, asked),
     reviewIsPreview: (asked = current()) => actual.reviewIsPreview(asked),
+    reviewAvailable: (who, today, asked = current()) => actual.reviewAvailable(who, today, asked),
   };
 }

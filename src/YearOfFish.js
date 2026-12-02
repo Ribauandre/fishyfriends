@@ -5,7 +5,7 @@ import FishIllustration from './components/FishIllustration';
 import Photo from './components/Photo';
 import { localToday } from './components/TripFormModal';
 import { buildYearReview, shareText } from './utils/yearReview';
-import { reviewOpenTo, reviewPath, reviewSeason, reviewYear } from './utils/reviewSeason';
+import { reviewAvailable, reviewPath, reviewSeason, reviewYear } from './utils/reviewSeason';
 import { rememberYearOfFishSeen } from './components/YearOfFishBanner';
 
 // The Year of Fish: a member's year on the water, told a slide at a time — how many fish, of
@@ -154,16 +154,23 @@ function Slide({ slide }) {
   </div>;
 }
 
-// The page itself asks who it is open to (utils/reviewSeason.js), not only the links to it:
-// while it is the admin's preview, a member who has the address goes Home, and nothing of
-// their year is read on the way.
-export default function YearOfFish(props) {
+// The page itself asks whether it is there to be opened (utils/reviewSeason.js), not only the
+// banner that leads to it. It is the season's: outside December and January its address goes
+// Home, as it does under a preview for anybody but the admin, and nothing of anybody's year
+// is read on the way.
+//
+// That is asked once, of the day it is opened on, and the story is that day's for as long as
+// it is up: somebody reading their year as the last night of January runs out is not sent
+// Home in the middle of it (nor handed the new year's, a day old, in its place).
+export default function YearOfFish({ today }) {
   const { isAdmin } = useAuth();
-  if (!reviewOpenTo({ isAdmin })) return <Navigate to="/home" replace />;
-  return <Story {...props} />;
+  const [day] = useState(() => today || localToday());
+  const [open] = useState(() => reviewAvailable({ isAdmin }, day));
+  if (!open) return <Navigate to="/home" replace />;
+  return <Story today={day} />;
 }
 
-function Story({ today = localToday() }) {
+function Story({ today }) {
   const { user, profile, getYearReview } = useAuth();
   const params = useParams();
   const navigate = useNavigate();
