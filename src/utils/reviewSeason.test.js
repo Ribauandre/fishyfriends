@@ -26,13 +26,14 @@ describe('who the Year of Fish is open to', () => {
     expect(reviewIsPreview('everyone')).toBe(true);
   });
 
-  // The switch itself, as shipped. The owner asked to see it alone first, on a real year and a
-  // real phone ("Just me first"); it goes to 'members' when they say so, and this goes with it.
-  test('for now it is a preview: the owner sees it before the crew does', () => {
-    expect(REVIEW_AUDIENCE).toBe('admin');
+  // The switch itself, as shipped. It was 'admin' while the owner looked at their own year on
+  // their own phone ("Just me first"), and went to 'members' when they said "Open it". Setting
+  // it back for another preview is a deliberate edit, and this goes with it.
+  test('it is open to the crew: every member has their Year of Fish', () => {
+    expect(REVIEW_AUDIENCE).toBe('members');
+    expect(reviewOpenTo({ isAdmin: false })).toBe(true);
     expect(reviewOpenTo({ isAdmin: true })).toBe(true);
-    expect(reviewOpenTo({ isAdmin: false })).toBe(false);
-    expect(reviewOpenTo()).toBe(false);
-    expect(reviewIsPreview()).toBe(true);
+    expect(reviewOpenTo()).toBe(true);
+    expect(reviewIsPreview()).toBe(false);
   });
 });
