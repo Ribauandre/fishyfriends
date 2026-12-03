@@ -63,7 +63,7 @@ const APP_TABLES = [
   'game_profiles', 'game_catches', 'fishing_licenses',
   'waypoint_maps', 'waypoint_map_members', 'waypoints',
   'trips', 'trip_attendees', 'trip_expenses', 'trip_settlements', 'trip_items', 'trip_catches',
-  'payment_contacts', 'river_gauges', 'catch_spots',
+  'payment_contacts', 'river_gauges', 'catch_spots', 'fishing_places',
 ];
 
 const SEED = `
@@ -140,6 +140,7 @@ const SEED = `
   delete from public.backup_runs;
   delete from public.write_counts;
   delete from public.river_gauges where added_by is not null;
+  delete from public.fishing_places where added_by is not null;
   delete from public.bug_reports where body like 'limit %';
   delete from realtime.messages;
   insert into realtime.messages (topic, extension) values
@@ -256,6 +257,34 @@ add(KEV, 'removes the gauge he added', `delete from public.river_gauges where si
 add(ADMIN, 'removes any gauge', `delete from public.river_gauges where site_no in ('01396500', '01440000')`, rows(2));
 add(KEV, 'cannot add more gauges in a day than one account may', `insert into public.river_gauges (site_no, river, state, added_by) select lpad((20000000 + g)::text, 8, '0'), 'River ' || g, 'NJ', '${KEV}' from generate_series(1, 61) g`, { error: 'P0001', says: /more gauges than one account can add in a day \(the limit is 60\)/ });
 add('postgres', 'a member-added gauge follows the club\'s own in the list', `select 1 from public.river_gauges where site_no = '01440000' and position > (select max(position) from public.river_gauges where added_by is null)`, rows(1));
+
+// --- Fishing places (0051): the club's shared list of waters for the forecast page -------------------
+const fishingPlace = (who, name, { kind = 'surf', lat = '40.103', lng = '-74.033', position = '' } = {}) => `insert into public.fishing_places (name, kind, lat, lng, added_by, added_by_name${position ? ', position' : ''}) values ('${name}', '${kind}', ${lat}, ${lng}, '${who}', 'Somebody Else'${position ? `, ${position}` : ''})`;
+add(KEV, 'sees the eight places the club starts with', select('fishing_places'), rows(8));
+add(KEV, 'and they are in the order the club keeps: a beach first, the rivers last', `select 1 from public.fishing_places where added_by is null and ((position = 1 and kind = 'surf') or (position = 8 and kind = 'river'))`, rows(2));
+add(NEWBIE, 'cannot add a place while waiting', fishingPlace(NEWBIE, 'Manasquan Inlet'), DENIED);
+add(GONE, 'cannot add a place once removed', fishingPlace(GONE, 'Manasquan Inlet'), DENIED);
+add(KEV, 'adds a place, and the name beside it is his own whatever he sent', `${fishingPlace(KEV, 'Manasquan Inlet')} returning added_by_name`, { value: 'Kev' }, { keep: true });
+add(MIA, 'sees the place Kev added', `select * from public.fishing_places where name = 'Manasquan Inlet'`, rows(1));
+add(KEV, 'cannot add a place in somebody else\'s name', fishingPlace(MIA, 'Shark River'), DENIED);
+add(KEV, 'cannot choose where a place sits in the list', fishingPlace(KEV, 'Shark River', { position: '0' }), DENIED);
+add(KEV, 'cannot add the same place of the same kind twice, however it is spelled', fishingPlace(KEV, '  manasquan inlet '), { error: '23505' });
+add(KEV, 'can add the bay behind a beach of the same name', `${fishingPlace(KEV, 'Manasquan Inlet', { kind: 'bay' })} returning kind`, { value: 'bay' });
+add(KEV, 'cannot add a kind of water the page has no rules for', fishingPlace(KEV, 'Shark River', { kind: 'puddle' }), { error: '23514' });
+add(KEV, 'cannot add a place that is off the map', fishingPlace(KEV, 'Shark River', { lat: '91' }), { error: '23514' });
+add(KEV, 'cannot add a place with no name', fishingPlace(KEV, '   '), { error: '23514' });
+add(KEV, 'cannot add a place with a name longer than a name', fishingPlace(KEV, 'x'.repeat(81)), { error: '23514' });
+add(KEV, 'a place is kept to about a hundred metres, whatever was sent', `${fishingPlace(KEV, 'Shark River', { lat: '40.18749', lng: '-74.00951' })} returning lat::text || ' ' || lng::text`, { value: '40.187 -74.010' });
+add(KEV, 'cannot rename a place', `update public.fishing_places set name = 'Mine' where name = 'Manasquan Inlet'`, DENIED);
+add(KEV, 'cannot move a place to the top', `update public.fishing_places set position = 0 where name = 'Manasquan Inlet'`, DENIED);
+add(KEV, 'cannot change what kind of water a place is', `update public.fishing_places set kind = 'lake' where name = 'Manasquan Inlet'`, DENIED);
+add(KEV, 'cannot remove a place the club started with', `delete from public.fishing_places where name = 'Sandy Hook'`, rows(0));
+add(MIA, 'cannot remove the place Kev added', `delete from public.fishing_places where name = 'Manasquan Inlet'`, rows(0));
+add(KEV, 'removes the place he added', `delete from public.fishing_places where name = 'Manasquan Inlet'`, rows(1));
+add(ADMIN, 'removes any place', `delete from public.fishing_places where name in ('Sandy Hook', 'Manasquan Inlet')`, rows(2));
+add(KEV, 'cannot add more places in a day than one account may', `insert into public.fishing_places (name, kind, lat, lng, added_by) select 'Pond ' || g, 'lake', 40, -74, '${KEV}' from generate_series(1, 41) g`, { error: 'P0001', says: /more places than one account can add in a day \(the limit is 40\)/ });
+add('postgres', 'a member-added place follows the club\'s own in the list', `select 1 from public.fishing_places where name = 'Manasquan Inlet' and position > (select max(position) from public.fishing_places where added_by is null)`, rows(1));
+add('postgres', 'running the migration\'s starting list again brings nothing back', `delete from public.fishing_places where name = 'Sandy Hook'; insert into public.fishing_places (name, kind, lat, lng, position) select 'Sandy Hook', 'surf', 40.450, -73.985, 1 where not exists (select 1 from public.fishing_places); select 1 from public.fishing_places where name = 'Sandy Hook'`, rows(0));
 
 // --- Spot caught (0050): where a catch was landed, read off its photo. Shared with the club
 // unless its poster keeps it private; then it is theirs alone, the admin not excepted ----------

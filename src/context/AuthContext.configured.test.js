@@ -2328,6 +2328,108 @@ describe('the club\'s river gauges', () => {
   });
 });
 
+describe('the club\'s fishing places (the forecast page\'s list)', () => {
+  const builderFor = (table) => {
+    const index = __mock.current.from.mock.calls.map(([name]) => name).lastIndexOf(table);
+    return __mock.current.from.mock.results[index].value;
+  };
+  // (The database hands a numeric column back as text.)
+  const stored = { id: 'p1', name: 'Sandy Hook', kind: 'surf', lat: '40.450', lng: '-73.985', position: 1, added_by: null, added_by_name: '' };
+
+  test('the list comes in the club\'s order, with positions as numbers the page can do arithmetic on', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: [stored], error: null });
+    await expect(result.current.listFishingPlaces()).resolves.toEqual([{ ...stored, lat: 40.45, lng: -73.985 }]);
+    expect(builderFor('fishing_places').order.mock.calls).toEqual([['position', { ascending: true }], ['created_at', { ascending: true }]]);
+  });
+
+  test('a list that can\'t be read is empty, and says why', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: null, error: { message: 'permission denied for table fishing_places' } });
+    let rows;
+    await act(async () => { rows = await result.current.listFishingPlaces(); });
+    expect(rows).toEqual([]);
+    expect(result.current.notice).toBe('permission denied for table fishing_places');
+  });
+
+  test('adding a place writes it tidied, under this account, to about a hundred metres', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: { ...stored, id: 'p2', name: 'Manasquan Inlet', lat: '40.103', lng: '-74.033', position: 1000, added_by: 'user-1', added_by_name: 'Andre' }, error: null });
+    let response;
+    await act(async () => { response = await result.current.addFishingPlace({ name: '  Manasquan   Inlet ', kind: 'surf', lat: 40.10349271, lng: -74.03266118 }); });
+    expect(response.error).toBeNull();
+    expect(response.place).toMatchObject({ id: 'p2', name: 'Manasquan Inlet', lat: 40.103, lng: -74.033 });
+    // Nothing the club's order or the database's own columns depend on is sent: no position, no id.
+    expect(builderFor('fishing_places').insert).toHaveBeenCalledWith({ name: 'Manasquan Inlet', kind: 'surf', lat: 40.103, lng: -74.033, added_by: 'user-1', added_by_name: 'Andre' });
+  });
+
+  test('no name, a kind of water the page has no rules for, or nowhere on the map never reaches the database', async () => {
+    const result = await setupSignedIn();
+    const before = __mock.current.fromCalls.filter((table) => table === 'fishing_places').length;
+    expect((await result.current.addFishingPlace({ name: '   ', kind: 'surf', lat: 40, lng: -74 })).error.message).toBe('Give the place a name.');
+    expect((await result.current.addFishingPlace({ name: 'The pond', kind: 'pond', lat: 40, lng: -74 })).error.message).toBe('Say what kind of water it is.');
+    expect((await result.current.addFishingPlace({ name: 'The pond', kind: 'lake', lat: null, lng: null })).error.message).toBe('Put the pin on the map where the place is.');
+    expect((await result.current.addFishingPlace({ name: 'The pond', kind: 'lake', lat: '', lng: '' })).error.message).toMatch(/pin on the map/);
+    expect((await result.current.addFishingPlace({ name: 'The pond', kind: 'lake', lat: 95, lng: -74 })).error.message).toMatch(/pin on the map/);
+    expect((await result.current.addFishingPlace({ name: 'The pond', kind: 'lake', lat: 'north', lng: -74 })).error.message).toMatch(/pin on the map/);
+    expect(__mock.current.fromCalls.filter((table) => table === 'fishing_places').length).toBe(before);
+  });
+
+  test('a name longer than the database takes is cut to fit rather than refused', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: stored, error: null });
+    await act(async () => { await result.current.addFishingPlace({ name: 'N'.repeat(200), kind: 'lake', lat: 40, lng: -74 }); });
+    expect(builderFor('fishing_places').insert.mock.calls[0][0].name).toHaveLength(80);
+  });
+
+  test('a place that is already on the list says so in plain words', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "fishing_places_name_kind_key"' } });
+    let response;
+    await act(async () => { response = await result.current.addFishingPlace({ name: 'Sandy Hook', kind: 'surf', lat: 40.45, lng: -73.985 }); });
+    expect(response.error.message).toBe('That place is already on the club\'s list.');
+    expect(response.place).toBeUndefined();
+  });
+
+  test('removing a place the database lets go of succeeds; one it keeps says who can', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fishing_places', { data: [{ id: 'p2' }], error: null });
+    let response;
+    await act(async () => { response = await result.current.removeFishingPlace('p2'); });
+    expect(response).toEqual({ error: null });
+    expect(builderFor('fishing_places').eq).toHaveBeenCalledWith('id', 'p2');
+    __mock.setResponse('fishing_places', { data: [], error: null });
+    await act(async () => { response = await result.current.removeFishingPlace('p1'); });
+    expect(response.error.message).toBe('Only whoever added a place, or the admin, can remove it.');
+  });
+
+  test('the crew\'s catches since a day are read from the four tables a catch is logged to, a row each', async () => {
+    const result = await setupSignedIn();
+    __mock.setResponse('fish_year_catches', { data: [{ user_id: 'a', species: 'Striped Bass', caught_at: '2026-11-28' }], error: null });
+    __mock.setResponse('personal_bests', { data: [{ user_id: 'a', species: 'Striped Bass', caught_at: '2026-11-28' }, { user_id: 'b', species: '', caught_at: '2026-11-20' }], error: null });
+    __mock.setResponse('tournament_entries', { data: null, error: { message: 'permission denied' } });
+    __mock.setResponse('trip_catches', { data: [{ user_id: 'c', species: 'Tautog', caught_at: '2026-11-30T00:00:00Z' }, { user_id: 'c', species: 'Tautog', caught_at: null }], error: null });
+    const rows = await result.current.listCrewCatches('2026-11-03');
+    expect(rows).toEqual([
+      { userId: 'a', species: 'Striped Bass', day: '2026-11-28', source: 'fish_year' },
+      { userId: 'a', species: 'Striped Bass', day: '2026-11-28', source: 'best' },
+      { userId: 'c', species: 'Tautog', day: '2026-11-30', source: 'trip' },
+    ]);
+    for (const table of ['fish_year_catches', 'personal_bests', 'tournament_entries', 'trip_catches']) {
+      expect(builderFor(table).select).toHaveBeenCalledWith('user_id, species, caught_at');
+      expect(builderFor(table).gte).toHaveBeenCalledWith('caught_at', '2026-11-03');
+    }
+  });
+
+  test('a day that isn\'t one asks nothing', async () => {
+    const result = await setupSignedIn();
+    const before = __mock.current.fromCalls.length;
+    await expect(result.current.listCrewCatches('last month')).resolves.toEqual([]);
+    await expect(result.current.listCrewCatches()).resolves.toEqual([]);
+    expect(__mock.current.fromCalls.length).toBe(before);
+  });
+});
+
 describe('passkeys: Face ID, Touch ID or a screen lock instead of the password', () => {
   // The browser the tests run in has no passkey API. This gives it one for a test, and takes
   // it away again.

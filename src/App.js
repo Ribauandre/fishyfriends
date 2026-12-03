@@ -28,6 +28,7 @@ import { rememberReturnTo, takeReturnTo } from './utils/returnTo';
 const GAME_RETRY_KEY = 'game-chunk-retry';
 // Its own chunk, like the game: a page of charts that most visits never open.
 const RiverGauges = React.lazy(() => import('./RiverGauges'));
+const Forecast = React.lazy(() => import('./Forecast'));
 // The Year of Fish (a member's year in review) is opened once or twice a year: its own chunk too.
 const YearOfFish = React.lazy(() => import('./YearOfFish'));
 const FishingGame = React.lazy(() => import('./FishingGame').then((module) => {
@@ -82,6 +83,8 @@ function App() {
       <Route path="/trips/:tripId" element={<ProtectedRoute><TripDetail /></ProtectedRoute>} />
       {/* One route for the list and for a river's own page, so what was read from USGS for the one is still there for the other. */}
       <Route path="/gauges/:siteNo?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reading the gauges...</div>}><RiverGauges /></React.Suspense></ProtectedRoute>} />
+      {/* The week's forecast for the club's fishing places: the list, and one place's own page. */}
+      <Route path="/forecast/:placeId?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reading the forecast...</div>}><Forecast /></React.Suspense></ProtectedRoute>} />
       <Route path="/fishing-game" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Loading your dock...</div>}><FishingGame /></React.Suspense></ProtectedRoute>} />
       {/* A member's year in review, there in December and January (out of its season the page sends this address Home): the season's own year, or the one the address names. */}
       <Route path="/year-of-fish/:year?" element={<ProtectedRoute><React.Suspense fallback={<div className="loading-screen">Reeling in your year...</div>}><YearOfFish /></React.Suspense></ProtectedRoute>} />
