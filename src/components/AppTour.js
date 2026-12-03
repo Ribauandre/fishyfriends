@@ -6,8 +6,9 @@ import { useAuth } from '../context/AuthContext';
 // route: the tour navigates there first so the spotlight lands on the actual feature instead
 // of a nav link pointing at it from the wrong page. A step whose target still isn't found
 // (e.g. it hasn't finished loading) shows anyway — centred, with no spotlight — so the
-// walkthrough always covers every feature.
-const STEPS = [
+// walkthrough always covers every feature. The one step that does point at a tab is the game's:
+// on a phone the game is the whole screen, with no room for a card over it.
+export const STEPS = [
   {
     target: null,
     eyebrow: 'Welcome aboard',
@@ -28,6 +29,13 @@ const STEPS = [
     body: 'One button, on every page. Add a photo and the species, then tick where it counts: Fish Year, a personal best, a tournament or a trip. We read the date off the photo, so no backdating.',
   },
   {
+    target: '[data-tour="tournament-highlight"]',
+    route: '/tournaments',
+    eyebrow: 'Bragging rights',
+    title: 'Tournaments',
+    body: 'Start your own — name it, set the rules and dates — and the crew logs entries against a real leaderboard.',
+  },
+  {
     target: '[data-tour="anglers-intro"]',
     route: '/anglers',
     eyebrow: 'The crew',
@@ -35,11 +43,11 @@ const STEPS = [
     body: 'Tap an angler to open their biggest fish by species, then go beat one.',
   },
   {
-    target: '[data-tour="tournament-highlight"]',
-    route: '/tournaments',
-    eyebrow: 'Bragging rights',
-    title: 'Tournaments',
-    body: 'Start your own — name it, set the rules and dates — and the crew logs entries against a real leaderboard.',
+    target: '[data-tour="trips-intro"]',
+    route: '/trips',
+    eyebrow: 'Going somewhere',
+    title: 'Trips',
+    body: 'Plan one, see who\'s in, sort out who brings what, and split the house and the boat. It works out who owes whom.',
   },
   {
     target: '[data-tour="waypoints-intro"]',
@@ -49,17 +57,30 @@ const STEPS = [
     body: 'Import your GPX pins from Navionics or C-MAP and invite only the crew you actually want reading them — nobody else sees a map until they\'re invited.',
   },
   {
+    target: '[data-tour="forecast-intro"]',
+    route: '/forecast',
+    eyebrow: 'Worth going?',
+    title: 'Forecast and gauges',
+    body: 'Which day to fish this week at each of the club\'s waters, with the tides and the moon. Gauges, beside it, says how the rivers are running right now.',
+  },
+  {
+    target: '[data-tour="nav-game"]',
+    eyebrow: 'For the days you can\'t get out',
+    title: 'Cast & Catch',
+    body: 'A fishing game with the crew on the same dock. The fish you log for real pay points in it.',
+  },
+  {
     target: '[data-tour="notification-bell"]',
     eyebrow: 'Stay in the loop',
-    title: 'Likes and comments',
-    body: 'When someone likes or comments on your catch, it shows up here. Tap a notification to jump straight to the post.',
+    title: 'What happened while you were out',
+    body: 'A like or a comment on your catch, someone joining your trip or adding an expense to it, an invitation to a map. Tap one to go straight to it.',
   },
   {
     target: '[data-tour="profile-card"]',
     route: '/profile',
     eyebrow: 'Last stop',
     title: 'Your profile',
-    body: 'Your photo and home water, your personal bests and species checklist, your fishing licenses, and how the crew pays you back after a trip.',
+    body: 'Your photo, your fishing licenses, your personal bests and species checklist. Account, beside it, has your details and how the crew pays you back after a trip.',
   },
 ];
 

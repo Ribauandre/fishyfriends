@@ -1,4 +1,4 @@
-# Forecast (Plan > Forecast: `/forecast`, and `/forecast/:placeId` for one place)
+# Forecast (Water > Forecast: `/forecast`, and `/forecast/:placeId` for one place)
 
 The owner's idea: "the ability to ask, what day would be best to go fishing this week and then it looks up thing like waves and wind and rain for the week at different locations to decide what days would be good for fishing in a given week and what species". `src/Forecast.js` is that question asked of every water on the club's list at once. `/forecast` is the list: the answer in a sentence ("Friday looks best: good at all 8 places, with wind 5 to 8 mph and no rain to speak of. Monday is the one to skip: wind and high water."), the fish usually around this month, what the crew has logged lately, and a row a place with its week as seven bars and its best day. `/forecast/<place id>` is one place: its best day and why, the week a day to a line — with each day's tides, for salt water, and its moon — and the fish. Two pages under one route, like the gauges, so going in and coming back asks nothing. The tides and the moon came second, in the owner's words "Add tides and moon phases".
 

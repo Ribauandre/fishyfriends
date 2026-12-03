@@ -582,7 +582,7 @@ describe('Zelle and Apple Cash', () => {
     }));
     renderDetail();
     const nudge = await screen.findByText(/so people can pay you back/i);
-    expect(within(nudge).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile#getting-paid');
+    expect(within(nudge).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile/account#getting-paid');
   });
 
   test('only offers what the person owed has set up, and nothing to the person owed', async () => {

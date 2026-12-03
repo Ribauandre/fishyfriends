@@ -2,13 +2,21 @@
 // shows sub-tabs at the top of those pages (SectionTabs), and its tab reopens whichever of its
 // pages you were on last, so switching Compete → Plan → Compete lands back on Tournaments
 // rather than always on Fish Year.
+//
+// Each tab is one question: who is ahead (Compete: the year's board, the tournaments, and the
+// crew's personal bests), what are we doing together (Plan: trips and the maps shared for
+// them), and is it worth going (Water: the week's forecast and the rivers' gauges).
 export const SECTIONS = [
   { key: 'home', label: 'Home', icon: 'home', pages: [{ to: '/home', label: 'Home' }] },
-  { key: 'compete', label: 'Compete', icon: 'trophy', pages: [{ to: '/fish-year', label: 'Fish Year' }, { to: '/tournaments', label: 'Tournaments' }] },
-  { key: 'crew', label: 'Crew', icon: 'crew', pages: [{ to: '/anglers', label: 'Anglers' }] },
-  { key: 'plan', label: 'Plan', icon: 'map', pages: [{ to: '/trips', label: 'Trips' }, { to: '/waypoints', label: 'Waypoints' }, { to: '/gauges', label: 'Gauges' }, { to: '/forecast', label: 'Forecast' }] },
+  { key: 'compete', label: 'Compete', icon: 'trophy', pages: [{ to: '/fish-year', label: 'Fish Year' }, { to: '/tournaments', label: 'Tournaments' }, { to: '/anglers', label: 'Crew' }] },
+  { key: 'plan', label: 'Plan', icon: 'map', pages: [{ to: '/trips', label: 'Trips' }, { to: '/waypoints', label: 'Waypoints' }] },
+  { key: 'water', label: 'Water', icon: 'water', pages: [{ to: '/forecast', label: 'Forecast' }, { to: '/gauges', label: 'Gauges' }] },
   { key: 'game', label: 'Game', icon: 'game', pages: [{ to: '/fishing-game', label: 'Cast & Catch' }] },
 ];
+
+// Profile, behind the avatar, is two pages with the same kind of sub-tabs: what you look at
+// (your card, licenses, personal bests, Fish Bingo) and what you set once.
+export const PROFILE_PAGES = [{ to: '/profile', label: 'You' }, { to: '/profile/account', label: 'Account' }];
 
 // The section page a path belongs to: /trips/abc is the Trips page of Plan.
 export function pageFor(pathname) {

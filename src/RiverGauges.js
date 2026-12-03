@@ -10,7 +10,7 @@ import {
 } from './utils/riverGauges';
 import { LEVELS, bandOf, changeText, fishingNotes, headline, levelOf, readGauge, readTitle, tally, timesNormalText, trendLabel, trendNote, waterNote } from './utils/riverRead';
 
-// River gauges (Plan > Gauges): which of the club's rivers to fish for trout today, and how.
+// River gauges (Water > Gauges): which of the club's rivers to fish for trout today, and how.
 //
 // Two pages in one component. /gauges is the list: a sentence on how the rivers are running,
 // the average water temperature, and a row a river. A row says, for the river's gauge, how

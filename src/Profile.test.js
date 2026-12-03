@@ -1,14 +1,23 @@
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Profile from './Profile';
 import { useAuth } from './context/AuthContext';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
-function renderProfile() {
-  return render(<MemoryRouter><Profile /></MemoryRouter>);
+// Profile is two pages: "You" (the card, licenses, personal bests, Fish Bingo) at /profile, and
+// "Account" (details, getting paid, passkeys, password, bug report) at /profile/account.
+function renderProfile(part = 'you', at = part === 'account' ? '/profile/account' : '/profile') {
+  return render(<MemoryRouter initialEntries={[at]}><Routes>
+    <Route path="/profile" element={<Profile />} />
+    <Route path="/profile/account" element={<><Profile part="account" /><Where /></>} />
+  </Routes></MemoryRouter>);
+}
+function Where() {
+  const location = useLocation();
+  return <span data-testid="where">{location.pathname}{location.hash}</span>;
 }
 
 function makeBaseAuth(overrides = {}) {
@@ -66,7 +75,7 @@ test('the profile card has no way into the Year of Fish, for a member or for the
 test('submitting a bug report clears the field and shows a thank-you message', async () => {
   const submitBugReport = jest.fn().mockResolvedValue({ error: null, report: { id: 'br-1' } });
   useAuth.mockReturnValue(makeBaseAuth({ submitBugReport }));
-  renderProfile();
+  renderProfile('account');
 
   // The form waits folded under its heading: reporting a bug is rare.
   const heading = screen.getByRole('button', { name: /report a bug/i });
@@ -85,7 +94,7 @@ test('submitting a bug report clears the field and shows a thank-you message', a
 test('shows the server error message and keeps the description when reporting fails', async () => {
   const submitBugReport = jest.fn().mockResolvedValue({ error: new Error('Sign in before reporting a bug.') });
   useAuth.mockReturnValue(makeBaseAuth({ submitBugReport }));
-  renderProfile();
+  renderProfile('account');
 
   await userEvent.click(screen.getByRole('button', { name: /report a bug/i }));
   const field = screen.getByLabelText(/what happened/i);
@@ -94,6 +103,64 @@ test('shows the server error message and keeps the description when reporting fa
 
   expect(await screen.findByText(/sign in before reporting a bug/i)).toBeInTheDocument();
   expect(field).toHaveValue('Broken thing');
+});
+
+describe('two pages under the avatar', () => {
+  test('"You" is the card, then licenses, personal bests and Fish Bingo, with none of the settings', async () => {
+    renderProfile();
+    const order = [document.querySelector('.profile-card'), document.getElementById('licenses'), document.getElementById('personal-bests'), document.getElementById('fish-bingo')];
+    order.forEach((node) => expect(node).toBeInTheDocument());
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByLabelText(/display name/i)).toBeNull();
+    expect(document.getElementById('getting-paid')).toBeNull();
+    expect(document.getElementById('password')).toBeNull();
+    expect(document.getElementById('report-a-bug')).toBeNull();
+    await screen.findByText(/no licenses on file yet/i);
+  });
+
+  test('"Account" is the details, getting paid back, the password and the bug report, with none of the rest', () => {
+    renderProfile('account');
+    expect(screen.getByLabelText(/display name/i)).toHaveValue('Andre');
+    const order = [screen.getByLabelText(/display name/i).closest('form'), document.getElementById('getting-paid'), document.getElementById('password'), document.getElementById('report-a-bug')];
+    for (let i = 1; i < order.length; i += 1) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector('.profile-card')).toBeNull();
+    expect(document.getElementById('licenses')).toBeNull();
+    expect(document.getElementById('personal-bests')).toBeNull();
+    expect(document.getElementById('fish-bingo')).toBeNull();
+  });
+
+  test('an address from before the split still lands on its section', () => {
+    const paid = renderProfile('you', '/profile#getting-paid');
+    expect(screen.getByTestId('where')).toHaveTextContent('/profile/account#getting-paid');
+    expect(document.getElementById('getting-paid')).toBeInTheDocument();
+    paid.unmount();
+    renderProfile('you', '/profile#report-a-bug');
+    expect(screen.getByRole('button', { name: /report a bug/i })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('and one that names the wrong half goes to the right one', async () => {
+    renderProfile('account', '/profile/account#licenses');
+    expect(screen.queryByTestId('where')).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Fishing licenses' })).toBeInTheDocument();
+  });
+
+  test('saving the details keeps the photo the card last saved', async () => {
+    const updateProfile = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue(makeBaseAuth({ profile: { display_name: 'Andre', home_water: '', avatar_url: 'https://project.example.test/storage/v1/object/public/avatars/user-1/avatar.jpg?v=2' }, updateProfile }));
+    renderProfile('account');
+    await userEvent.type(screen.getByLabelText(/home water/i), 'Barnegat Bay');
+    await userEvent.click(screen.getByRole('button', { name: /save profile/i }));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ home_water: 'Barnegat Bay', avatar_url: expect.stringContaining('avatar.jpg?v=2') })));
+  });
+
+  test('a new photo shows on the card as soon as it is saved', async () => {
+    const uploadAvatar = jest.fn().mockResolvedValue({ error: null, avatarUrl: 'https://project.example.test/storage/v1/object/public/avatars/user-1/avatar.png?v=3' });
+    useAuth.mockReturnValue(makeBaseAuth({ uploadAvatar }));
+    renderProfile();
+    expect(document.querySelector('.profile-card .avatar')).toHaveTextContent('A');
+    await userEvent.upload(document.querySelector('.avatar-upload input'), new File(['x'], 'me.png', { type: 'image/png' }));
+    await waitFor(() => expect(document.querySelector('.profile-card .avatar img')).toHaveAttribute('src', expect.stringContaining('avatar.png?v=3')));
+  });
 });
 
 describe('fishing licenses', () => {
@@ -261,7 +328,7 @@ describe('Venmo username', () => {
     const updateProfile = jest.fn().mockResolvedValue({ error: null });
     const saveMyPaymentContacts = jest.fn().mockResolvedValue({ error: null, contacts: { zelle: '', apple_cash_phone: '' } });
     useAuth.mockReturnValue(makeBaseAuth({ updateProfile, saveMyPaymentContacts }));
-    renderProfile();
+    renderProfile('account');
     await userEvent.type(screen.getByLabelText(/venmo username/i), '@Andre-Ribau');
     await userEvent.click(screen.getByRole('button', { name: /save payment details/i }));
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ display_name: 'Andre', venmo_handle: 'Andre-Ribau' })));
@@ -273,7 +340,7 @@ describe('Venmo username', () => {
     const updateProfile = jest.fn();
     const saveMyPaymentContacts = jest.fn();
     useAuth.mockReturnValue(makeBaseAuth({ updateProfile, saveMyPaymentContacts }));
-    renderProfile();
+    renderProfile('account');
     await userEvent.type(screen.getByLabelText(/venmo username/i), 'not a handle');
     await userEvent.click(screen.getByRole('button', { name: /save payment details/i }));
     expect(await screen.findByText(/5–30 letters/)).toBeInTheDocument();
@@ -285,7 +352,7 @@ describe('Venmo username', () => {
     const updateProfile = jest.fn();
     const saveMyPaymentContacts = jest.fn().mockResolvedValue({ error: null, contacts: { zelle: 'andre@example.com', apple_cash_phone: '' } });
     useAuth.mockReturnValue(makeBaseAuth({ profile: { display_name: 'Andre', venmo_handle: 'Andre-Ribau' }, updateProfile, saveMyPaymentContacts }));
-    renderProfile();
+    renderProfile('account');
     expect(screen.getByLabelText(/venmo username/i)).toHaveValue('Andre-Ribau');
     await userEvent.type(screen.getByLabelText(/zelle email or phone/i), 'andre@example.com');
     await userEvent.click(screen.getByRole('button', { name: /save payment details/i }));
@@ -296,13 +363,13 @@ describe('Venmo username', () => {
   test('saving profile details keeps the saved Venmo username', async () => {
     const updateProfile = jest.fn().mockResolvedValue({ error: null });
     useAuth.mockReturnValue(makeBaseAuth({ profile: { display_name: 'Andre', venmo_handle: 'Andre-Ribau' }, updateProfile }));
-    renderProfile();
+    renderProfile('account');
     await userEvent.click(screen.getByRole('button', { name: /save profile/i }));
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ venmo_handle: 'Andre-Ribau' })));
   });
 
   test('the profile details form no longer has its own Venmo field', () => {
-    renderProfile();
+    renderProfile('account');
     expect(screen.getAllByLabelText(/venmo username/i)).toHaveLength(1);
     expect(screen.getByLabelText(/venmo username/i).closest('section')).toHaveAttribute('id', 'getting-paid');
   });
@@ -311,7 +378,7 @@ describe('Venmo username', () => {
 describe('Zelle & Apple Cash', () => {
   test('shows what is saved, formatted, and says who can see it', async () => {
     useAuth.mockReturnValue(makeBaseAuth({ getMyPaymentContacts: jest.fn().mockResolvedValue({ zelle: '+15555550101', apple_cash_phone: '+15555550199' }) }));
-    renderProfile();
+    renderProfile('account');
     expect(await screen.findByDisplayValue('(555) 555-0101')).toBeInTheDocument();
     expect(screen.getByDisplayValue('(555) 555-0199')).toBeInTheDocument();
     expect(screen.getByText(/only people on a trip with you can see these/i)).toBeInTheDocument();
@@ -322,7 +389,7 @@ describe('Zelle & Apple Cash', () => {
       .mockResolvedValueOnce({ error: new Error('Enter a 10-digit US phone number.') })
       .mockResolvedValueOnce({ error: null, contacts: { zelle: 'andre@example.com', apple_cash_phone: '+15555550101' } });
     useAuth.mockReturnValue(makeBaseAuth({ saveMyPaymentContacts }));
-    renderProfile();
+    renderProfile('account');
     const zelle = await screen.findByLabelText(/zelle email or phone/i);
     await userEvent.type(zelle, 'Andre@Example.com');
     await userEvent.type(screen.getByLabelText(/apple cash phone/i), '555');
@@ -342,7 +409,7 @@ describe('Zelle & Apple Cash', () => {
 describe('passkeys', () => {
   test('are not on Profile where the club hasn\'t switched them on', () => {
     useAuth.mockReturnValue(makeBaseAuth());
-    render(<MemoryRouter><Profile /></MemoryRouter>);
+    renderProfile('account');
     expect(screen.queryByRole('heading', { name: 'Passkeys' })).toBeNull();
     expect(screen.getByRole('button', { name: /Password & devices/ })).toBeInTheDocument();
   });
@@ -353,7 +420,7 @@ describe('passkeys', () => {
       listPasskeys: jest.fn().mockResolvedValue({ passkeys: [{ id: 'pk-1', friendly_name: 'iCloud Keychain', created_at: '2026-11-20T12:00:00Z' }], error: null }),
       addPasskey: jest.fn(), renamePasskey: jest.fn(), removePasskey: jest.fn(),
     }));
-    render(<MemoryRouter><Profile /></MemoryRouter>);
+    renderProfile('account');
     expect(await screen.findByText('iCloud Keychain')).toBeInTheDocument();
     const passkeys = screen.getByRole('heading', { name: 'Passkeys' });
     const password = screen.getByRole('button', { name: /Password & devices/ });
@@ -417,7 +484,7 @@ describe('your personal bests and species checklist', () => {
   });
 
   test('a link to #fish-bingo opens the checklist', () => {
-    render(<MemoryRouter initialEntries={['/profile#fish-bingo']}><Profile /></MemoryRouter>);
+    renderProfile('you', '/profile#fish-bingo');
     expect(screen.getByRole('button', { name: /species checklist/i })).toHaveAttribute('aria-expanded', 'true');
   });
 });

@@ -1,4 +1,4 @@
-// The moon, for the forecast page (Plan > Forecast) and for the conditions logged with a
+// The moon, for the forecast page (Water > Forecast) and for the conditions logged with a
 // catch: when the new moon, the first quarter, the full moon and the last quarter fall, and
 // what the moon is doing on any day. Worked out here, with no service asked.
 //

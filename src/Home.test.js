@@ -380,6 +380,6 @@ describe('photos still open by address', () => {
   test('a password found in breach dumps is the first thing on the list', async () => {
     useAuth.mockReturnValue(makeBaseAuth({ passwordWarning: true }));
     render(<MemoryRouter><Home /></MemoryRouter>);
-    expect(await screen.findByRole('link', { name: /change your password/i })).toHaveAttribute('href', '/profile#password');
+    expect(await screen.findByRole('link', { name: /change your password/i })).toHaveAttribute('href', '/profile/account#password');
   });
 });

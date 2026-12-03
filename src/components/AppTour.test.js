@@ -2,7 +2,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import AppTour, { placeCard } from './AppTour';
+import fs from 'fs';
+import path from 'path';
+import AppTour, { STEPS, placeCard } from './AppTour';
+import { PROFILE_PAGES, SECTIONS } from '../utils/navSections';
 import { useAuth } from '../context/AuthContext';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -30,13 +33,13 @@ test('opens on the welcome step for a first-time angler', () => {
   renderTour();
   expect(screen.getByRole('dialog', { name: /feature tour/i })).toBeInTheDocument();
   expect(screen.getByText(/here's the quick tour/i)).toBeInTheDocument();
-  expect(screen.getByText('1 / 8')).toBeInTheDocument();
+  expect(screen.getByText('1 / 11')).toBeInTheDocument();
 });
 
 test('Next walks forward through the steps', async () => {
   renderTour();
   await userEvent.click(screen.getByRole('button', { name: /next/i }));
-  expect(screen.getByText('2 / 8')).toBeInTheDocument();
+  expect(screen.getByText('2 / 11')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: /fish year/i })).toBeInTheDocument();
 });
 
@@ -53,13 +56,49 @@ test('finishing the last step records the tour as done', async () => {
   const completeTour = jest.fn().mockResolvedValue({ error: null });
   useAuth.mockReturnValue(makeAuth({ completeTour }));
   renderTour();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     await userEvent.click(screen.getByRole('button', { name: /next/i }));
   }
-  expect(screen.getByText('8 / 8')).toBeInTheDocument();
+  expect(screen.getByText('11 / 11')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: /start fishing/i }));
   expect(completeTour).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog', { name: /feature tour/i })).not.toBeInTheDocument();
+});
+
+// The tour was written when the app was five features, and went two years without Trips, the
+// forecast, the gauges or the game, describing the bell as "likes and comments". These hold it
+// to the app: every section of the nav gets a step, and every target is still in the source.
+test('the tour stops in every section of the nav, and at the bell and Profile', () => {
+  const pages = SECTIONS.flatMap((section) => section.pages.map((page) => ({ section: section.key, to: page.to })));
+  const visited = new Set(STEPS.map((step) => (step.route ? pages.find((page) => page.to === step.route)?.section : (step.target || '').match(/nav-([a-z]+)/)?.[1])).filter(Boolean));
+  expect([...visited].sort()).toEqual(SECTIONS.map((section) => section.key).filter((key) => key !== 'home').sort());
+  expect(STEPS.some((step) => step.route === PROFILE_PAGES[0].to)).toBe(true);
+  const bell = STEPS.find((step) => step.target === '[data-tour="notification-bell"]');
+  expect(bell.body).toMatch(/like/i);
+  expect(bell.body).toMatch(/trip/i);
+  expect(bell.body).toMatch(/map/i);
+  // A route is a real page: one of the nav's, or Profile.
+  STEPS.filter((step) => step.route).forEach((step) => expect([...pages.map((page) => page.to), PROFILE_PAGES[0].to]).toContain(step.route));
+});
+
+test('every element the tour points at is still in the app', () => {
+  const sources = [];
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else if (/\.(js|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name) && entry.name !== 'AppTour.js') sources.push(fs.readFileSync(full, 'utf8'));
+  });
+  walk(path.join(__dirname, '..'));
+  const all = sources.join('\n');
+  STEPS.filter((step) => step.target).forEach((step) => {
+    const name = step.target.match(/data-tour="([^"]+)"/)[1];
+    const tab = name.match(/^nav-(.+)$/);
+    if (tab) {
+      // The nav tags each tab with its section's key.
+      expect(all).toContain('data-tour={`nav-${section.key}`}');
+      expect(SECTIONS.map((section) => section.key)).toContain(tab[1]);
+    } else expect(all).toContain(`data-tour="${name}"`);
+  });
 });
 
 test('spotlights a step target that exists on the page', async () => {

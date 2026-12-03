@@ -12,7 +12,7 @@ import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStar
 import { CREW_LOG_DAYS, SEASON_SOURCES, crewCatches, foldCrewRows, inCalendar, monthName, monthOf, speciesForPlace } from './utils/fishingSeasons';
 import { OUT_ARROW } from './utils/glyphs';
 
-// The forecast page (Plan > Forecast): "what day would be best to go fishing this week?",
+// The forecast page (Water > Forecast): "what day would be best to go fishing this week?",
 // asked of every water on the club's list at once. Two pages under one route, like the
 // gauges: the list (the answer in a sentence, then a row a place with its week as seven
 // bars) and a place's own page (its week a day to a line, and the fish usually around). The
@@ -363,7 +363,7 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
 
   return <>
     {back}
-    <div className="page-intro gauge-intro forecast-intro">
+    <div className="page-intro gauge-intro forecast-intro" data-tour="forecast-intro">
       <div>
         <span className="eyebrow">{kind.label.toUpperCase()} · THE WEEK AHEAD</span>
         <h1 ref={headingRef} tabIndex={-1}>{place.name}</h1>

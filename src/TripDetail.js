@@ -303,7 +303,7 @@ export default function TripDetail() {
             </li>)}
           </ul>}
 
-        {myBalance > 0 && !venmo[user?.id] && !payContacts[user?.id]?.zelle && !payContacts[user?.id]?.appleCashPhone && <p className="muted-label">Add Venmo, Zelle or Apple Cash on your <Link className="text-link" to="/profile#getting-paid">Profile</Link> so people can pay you back.</p>}
+        {myBalance > 0 && !venmo[user?.id] && !payContacts[user?.id]?.zelle && !payContacts[user?.id]?.appleCashPhone && <p className="muted-label">Add Venmo, Zelle or Apple Cash on your <Link className="text-link" to="/profile/account#getting-paid">Profile</Link> so people can pay you back.</p>}
 
         {/* The sums behind "You owe" and "Settle up", for whoever wants to check them: one tap away. */}
         {expenses.length > 0 && <>

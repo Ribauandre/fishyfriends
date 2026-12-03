@@ -6,8 +6,8 @@ It was written in December 2026 from the code and from walking the built site at
 
 ## The frame every flow runs in
 
-- **Five tabs** (`utils/navSections.js`): Home; Compete (Fish Year, Tournaments); Crew (Anglers); Plan (Trips, Waypoints, Gauges, Forecast); Game. A section with more than one page shows sub-tabs, and its tab reopens whichever of its pages was open last.
-- **Three things on every page** (the header; on a phone the game hides it): **Log a catch**, the **bell**, and the **avatar**, which opens Profile.
+- **Five tabs** (`utils/navSections.js`), each one question: Home; Compete, who is ahead (Fish Year, Tournaments, Crew); Plan, what we are doing together (Trips, Waypoints); Water, whether it is worth going (Forecast, Gauges); Game. A section with more than one page shows sub-tabs, and its tab reopens whichever of its pages was open last.
+- **Three things on every page** (the header; on a phone the game hides it): **Log a catch**, the **bell**, and the **avatar**, which opens Profile. Profile is two pages with sub-tabs of its own: **You** (your card, licenses, personal bests, Fish Bingo) and **Account** (details, getting paid back, passkeys, password, report a bug).
 - **Two inboxes.** The bell is *what happened to you* (a like, a comment, someone joined your trip, a trip expense, a map invitation), and each row opens the thing it is about. Home's "On your plate" is *what needs you* (this month's fish, an invitation, a trip coming up, an RSVP closing, a running tournament, an unfinished profile; for the admin, the club's chores), and each row opens where it gets done.
 - **A page asked for while signed out is kept**: sign in and you land on it (`utils/returnTo.js`).
 - **Links to one post** open its page with the post scrolled to and flashing: `/fish-year?catch=`, `/anglers?best=` (anyone's personal best), `/profile?best=` (your own, from a notification), `/tournaments/:id?entry=`, each with `&comment=` for one comment.
@@ -24,20 +24,20 @@ It was written in December 2026 from the code and from walking the built site at
 - **Ends:** the page that was asked for, else Home.
 
 ### 3. Get back in after forgetting the password
-- **Starts:** `/account` → "Forgot your password?"; or Profile → Password & devices → "Email me a reset link" (signed in on that device).
+- **Starts:** `/account` → "Forgot your password?"; or Profile → Account → Password & devices → "Email me a reset link" (signed in on that device).
 - **Steps:** email → the link in the email → the site asks for a new password before showing anything else → Home.
 
 ### 4. Take the first-run tour
 - **Who:** a member on their first visit (once per person, not per device). **Starts:** by itself.
-- **Steps:** eight cards, each spotlighting the real thing on its own page: welcome, Fish Year, Log a catch, Anglers, Tournaments, Waypoints, the bell, Profile. Skippable at any card.
-- **Gap:** it doesn't mention Trips, Gauges, Forecast or the game, and it describes the bell as likes and comments only.
+- **Steps:** eleven cards, each spotlighting the real thing on its own page: welcome, Fish Year, Log a catch, Tournaments, Crew, Trips, Waypoints, the forecast (with a word on Gauges beside it), the game (its tab: on a phone the game is the whole screen), the bell (likes, comments, a trip joined or an expense added, a map invitation), Profile. Skippable at any card.
+- **Kept true by a test:** a step in every section of the nav, and every element it points at still in the app (`AppTour.test.js`).
 
 ### 5. Install the app, and take an update
 - **Steps:** Share → Add to Home Screen (iPhone), or Install app (Android, desktop): README, "Install it on your phone". Sign in once inside the installed app.
 - **Updates:** a banner, "A new version of Fishy Friends is ready", with Refresh.
 
 ### 6. Sign out
-- **Starts:** the avatar → Profile → Sign out (top card). Everywhere at once: Profile → Password & devices → "Sign out everywhere" (3.7 screens down; a second tap confirms).
+- **Starts:** the avatar → Profile → Sign out (top card). Everywhere at once: Profile → Account → Password & devices → "Sign out everywhere" (a second tap confirms).
 
 ## Catches: the core loop
 
@@ -50,7 +50,7 @@ It was written in December 2026 from the code and from walking the built site at
 ### 8. See what the crew has been catching
 - **Latest:** Home → "What's been happening" (1.5 screens down), newest first, live. A row opens the post.
 - **This month, everyone:** Compete → Fish Year → "Who's actually fishing" (1.4 screens down) → the month it is, open and first: the board runs from this month back to January, with the months still to come after.
-- **One angler's biggest:** Crew → tap the angler (use case 13).
+- **One angler's biggest:** Compete → Crew → tap the angler (use case 13).
 - **A tournament or a trip:** its own page (use cases 14 and 20).
 
 ### 9. React to a catch
@@ -74,9 +74,9 @@ It was written in December 2026 from the code and from walking the built site at
 - **Nudge:** Home's "No fish logged for … yet", with the days left.
 
 ### 13. Personal bests, Fish Bingo, and looking an angler up
-- **Your own:** the avatar → Profile → "Personal bests" (0.9 screens down): one per species, each with likes, comments and a ⋯. "Log a personal best" opens the form.
-- **Fish Bingo** (the species checklist, fed by personal bests and Fish Year catches): Profile, folded under its heading, 1.6 screens down; Fish Year's "Species checklist" button opens it.
-- **Everyone's:** Crew → search by name, water or species → tap an angler → their personal bests. Your own row is there too, and "Your personal bests" goes to Profile.
+- **Your own:** the avatar → Profile → "Personal bests", under the card and the licenses: one per species, each with likes, comments and a ⋯. "Log a personal best" opens the form.
+- **Fish Bingo** (the species checklist, fed by personal bests and Fish Year catches): the last thing on Profile's "You" page, folded under its heading; Fish Year's "Species checklist" button opens it.
+- **Everyone's:** Compete → Crew → search by name, water or species → tap an angler → their personal bests. Your own row is there too, and "Your personal bests" goes to Profile.
 - **Two homes:** your bests are on Profile and on your row in Crew; a shared link opens the Crew copy, a notification the Profile one.
 
 ### 14. Run or enter a tournament
@@ -92,7 +92,7 @@ It was written in December 2026 from the code and from walking the built site at
 ## Plan
 
 ### 16. Plan a trip and get people on it
-- **Starts:** Plan → Trips → "Plan a trip" → name, where, dates, target species, where you're staying and its link, spots, RSVP-by, notes → the trip's page.
+- **Starts:** Plan (Trips is its first page) → "Plan a trip" → name, where, dates, target species, where you're staying and its link, spots, RSVP-by, notes → the trip's page.
 - **Tell the crew:** "Share with the crew" (the share sheet, with the details written out). Whoever joins shows up in your bell.
 - **Change it:** "Edit trip", or "Delete this trip" at the bottom (the organiser only).
 
@@ -104,7 +104,7 @@ It was written in December 2026 from the code and from walking the built site at
 ### 18. Split the costs and settle up
 - **Starts:** the trip's page → "Money" in the links under its title, which already says "You owe $244.00", "You're owed…" or "You're square" → "Expenses" (people on the trip only). The bell's "… added a trip expense" opens the trip here.
 - **Steps:** what it was for, the amount → "I paid this" → the summary shows the total, each share and what you owe → "Settle up" (2.1 screens down) names who pays whom → a Pay button for Venmo, Zelle or Apple Cash where the person owed has set one up → "Mark paid". "Show the math" opens each person's sums.
-- **Set-up it depends on:** Profile → "Getting paid back" (2.5 screens down). The trip page links there when you are owed and have nothing set.
+- **Set-up it depends on:** Profile → Account → "Getting paid back". The trip page links there when you are owed and have nothing set.
 
 ### 19. Sort out who brings what
 - **Starts:** the trip's page → "Packing" under its title ("1 unclaimed", "All covered") → "Packing list". **Steps:** type an item → Add; "I'll bring it" / "Never mind".
@@ -124,12 +124,12 @@ It was written in December 2026 from the code and from walking the built site at
 - **Leaving:** × on your own row. Deleting the map is the owner's.
 
 ### 23. Decide whether a river is worth the drive
-- **Starts:** Plan → Gauges: a sentence on how the rivers are running, then a row per river (level against normal, direction, flow, temperature).
+- **Starts:** Water → Gauges: a sentence on how the rivers are running, then a row per river (level against normal, direction, flow, temperature).
 - **Steps:** filter by level → tap a river → the read in a few words, how to fish it, and a chart (3 days; 7, 30, a year or a custom range against last year and normal).
 - **The club's list:** "Add a gauge" → state, search → add; whoever added one, or the admin, can remove it.
 
 ### 24. Pick a day to fish this week
-- **Starts:** Plan → Forecast: the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's "Right now" line, which opens this list.
+- **Starts:** Water (Forecast is its first page): the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's "Right now" line, which opens this list.
 - **Steps:** filter salt or fresh → tap a place → its best day, each day's wind, waves, rain and air, and for salt water the tides at a station near it (which one can be changed).
 - **The club's list:** "Add a place" → name, kind of water, a tap on the map or a town search; whoever added one, or the admin, can remove it.
 - **Two lists of waters:** a river can be on this list and on the gauges' list, added separately; a river's forecast page sends its reader to Gauges, the list and not that river.
@@ -137,18 +137,19 @@ It was written in December 2026 from the code and from walking the built site at
 ## You
 
 ### 25. Set up your profile
-- **Starts:** the avatar → Profile. **Steps:** "Change photo"; then "How should we know you?" (1.8 screens down): display name, home water, favorite species, about → Save.
-- **What it feeds:** your name and photo beside everything you post; home water, typed freely, is looked up for Home's "Right now" line. Home asks until there is a photo and a home water.
+- **Starts:** the avatar → Profile. **Steps:** "Change photo" on the card; then Account → "How should we know you?": display name, home water, favorite species, about → Save.
+- **What it feeds:** your name and photo beside everything you post; home water, typed freely, is looked up for Home's "Right now" line. Home asks until there is a photo (its row opens the card) and a home water (its row opens Account).
 
 ### 26. Carry your license
-- **Starts:** Profile → "Fishing licenses" (3.2 screens down) → "Add a license": state, number, issued, expires, a photo or PDF.
-- **At the dock:** "Show to warden" (3.5 screens down) → a full-screen card. "Renew" / "Update"; × deletes.
+- **Starts:** the avatar → Profile → "Fishing licenses", the first thing under the card → "Add a license": state, number, issued, expires, a photo or PDF.
+- **At the dock:** the avatar → "Show to warden" (about a screen down on a phone; it was three and a half) → a full-screen card. "Renew" / "Update"; × deletes.
 - **Reminder:** a bar across the top of Home from a month before it lapses, which opens this section.
 
 ### 27. Look after the account
-- **Passkeys** (where the club has them on): Profile → Passkeys → type the password once → "Add a passkey"; rename or remove.
-- **Password:** Profile → "Password & devices" (folded; 3.7 screens down). A password found in a breach puts "Change your password" first on Home and opens the section.
-- **Report a bug:** Profile → "Report a bug" (folded; the last thing on the page) → what happened → "Reel it in".
+All of it is Profile → Account.
+- **Passkeys** (where the club has them on): Passkeys → type the password once → "Add a passkey"; rename or remove.
+- **Password:** "Password & devices" (folded). A password found in a breach puts "Change your password" first on Home and opens the section.
+- **Report a bug:** "Report a bug" (folded; the last thing on the page) → what happened → "Reel it in".
 
 ## The game
 
@@ -180,12 +181,13 @@ All of it starts the same way: Profile → "Club admin" (shown to the admin only
 | Looking for | It is on | Reached from |
 |---|---|---|
 | Log a fish | one form | the header (every page), and five page buttons |
-| Your personal bests | Profile; your row in Crew | the avatar; Crew |
-| Fish Bingo | Profile only | the avatar; Fish Year's button |
-| Licenses | Profile only | the avatar; Home's bar when one is lapsing |
-| Payment details | Profile only | the avatar; a trip, when you are owed |
+| Your personal bests | Profile (You); your row in Crew | the avatar; Compete → Crew |
+| Fish Bingo | Profile (You) only | the avatar; Fish Year's button |
+| Licenses | Profile (You) only, under the card | the avatar; Home's bar when one is lapsing |
+| Payment details | Profile (Account) only | the avatar → Account; a trip, when you are owed |
+| Your name, home water, password | Profile (Account) | the avatar → Account; Home's rows |
 | A trip's money, packing and catches | the trip's one page | Plan → Trips → the trip, then the three links under its title (`#expenses`, `#packing`, `#catches`) |
-| A river | Gauges; and Forecast, if also added there | Plan |
-| The week's weather | Forecast | Plan; Home's line |
+| A river | Gauges; and Forecast, if also added there | Water |
+| The week's weather | Forecast | Water; Home's line |
 | The admin page | `/admin` | Profile; Home's rows |
 | Year of Fish | its own screen | Home, December and January |

@@ -1715,7 +1715,7 @@ export function AuthProvider({ children }) {
   }
 
   // Fishing places (migration 0051): the club's shared list of waters for the forecast page
-  // (Plan > Forecast). Only the list is kept here — which places, what to call them and what
+  // (Water > Forecast). Only the list is kept here — which places, what to call them and what
   // kind of water each is. The forecast is asked of Open-Meteo by the page each time
   // (utils/fishingForecast.js). Any member adds one; whoever added it, or the admin, removes
   // it; nobody edits one (the database has no update to give).

@@ -50,7 +50,7 @@ export default function FishingConditions() {
   if (!homeWater || !conditions || !location) return null;
 
   // One line: what it is doing at the angler's home water right now. Which day to go, the
-  // moon and everything else about the week is the forecast page's (Plan > Forecast), a tap away.
+  // moon and everything else about the week is the forecast page's (Water > Forecast), a tap away.
   return <Link className="conditions-line" to="/forecast">
     <span className="eyebrow">RIGHT NOW · {location.label.split(',')[0].toUpperCase()}</span>
     <strong>{conditions.temperatureF}°F · {skyLabel(conditions.weatherCode)} · wind {compassDirection(conditions.windDirection)} {conditions.windMph} mph</strong>

@@ -1,4 +1,4 @@
-// The week's forecast for the club's fishing places (Plan > Forecast), read in the browser
+// The week's forecast for the club's fishing places (Water > Forecast), read in the browser
 // from Open-Meteo's two public services: the weather forecast (wind, gusts, rain, the sky,
 // the air, sunrise and sunset) and the marine forecast (wave height and period, sea surface
 // temperature). No key — one would be in the public bundle — and nothing of it is stored:
