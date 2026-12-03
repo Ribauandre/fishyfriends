@@ -184,3 +184,22 @@ test('signed out (or with no provider at all) it is still only a label and a map
   const dialog = await open();
   expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
 });
+
+describe('a rough spot (the area, not the spot)', () => {
+  const roughKevs = { id: 's3', user_id: 'kev', lat: 40.46, lng: -74, is_private: false, is_rough: true };
+  test('says so on the label, and the sheet draws the circle with no pin', async () => {
+    render(<SpotCaught spot={roughKevs} title="Kev's Fluke" />);
+    expect(label()).toHaveTextContent(/^Spot caughtRough$/);
+    const dialog = await open();
+    expect(within(dialog).getByRole('group', { name: "Map of where Kev's Fluke was caught" }).querySelectorAll('.leaflet-marker-icon')).toHaveLength(0);
+    expect(within(dialog).getByText('Within a mile of 40.46° N, 74.00° W')).toBeInTheDocument();
+    expect(within(dialog).getByText('Somewhere in this circle: the area was shared, not the spot.')).toBeInTheDocument();
+  });
+
+  test('its poster is told the crew sees the circle, and can still keep it private', async () => {
+    render(<SpotCaught spot={{ ...roughKevs, user_id: 'me' }} title="Your Fluke" />);
+    const dialog = await open();
+    expect(within(dialog).getByText(/the crew sees the circle, not the spot/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
+  });
+});

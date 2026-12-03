@@ -54,3 +54,9 @@ test('a different spot is a different map', () => {
   expect(container.querySelectorAll('.leaflet-marker-icon')).toHaveLength(1);
   expect(container.querySelectorAll('.leaflet-container')).toHaveLength(1);
 });
+
+test('a rough spot is a circle a mile around, with no pin to say where inside it', () => {
+  const { container } = render(<SpotMap spot={{ lat: 40.46, lng: -74, is_rough: true }} />);
+  expect(container.querySelectorAll('.leaflet-marker-icon')).toHaveLength(0);
+  expect(container.querySelectorAll('path.spot-map-rough')).toHaveLength(1);
+});

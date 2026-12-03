@@ -301,7 +301,7 @@ describe('a photo that says where it was taken', () => {
     await fillCatch();
     await submit();
     await screen.findByRole('dialog', { name: /catch logged/i });
-    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ file, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false } }));
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ file, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false, isRough: false } }));
   });
 
   test('ticking the box keeps it private, on every place the fish is logged', async () => {
@@ -322,7 +322,7 @@ describe('a photo that says where it was taken', () => {
     await submit();
     await screen.findByRole('dialog', { name: /catch logged/i });
 
-    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true };
+    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true, isRough: false };
     for (const writer of [auth.logFishYearCatch, auth.uploadPersonalBest, auth.submitTournamentEntry, auth.logTripCatch]) {
       expect(writer).toHaveBeenCalledWith(expect.objectContaining({ spot }));
     }
@@ -349,12 +349,49 @@ describe('a photo that says where it was taken', () => {
     await fillCatch({ species: 'Bluegill' });
     await submit();
     await screen.findByRole('dialog', { name: /catch logged/i });
-    expect(auth.logFishYearCatch).toHaveBeenLastCalledWith(expect.objectContaining({ spot: { lat: 41.0712, lng: -71.8571, isPrivate: false } }));
+    expect(auth.logFishYearCatch).toHaveBeenLastCalledWith(expect.objectContaining({ spot: { lat: 41.0712, lng: -71.8571, isPrivate: false, isRough: false } }));
     second.unmount();
 
     render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
     await pickPhoto(photoAt(41.0712, -71.8571));
     expect(within(await spotBlock()).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
+  });
+
+  test('it can go up rough: the form shows the circle the crew will see, and only the rough area is handed over', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const block = await spotBlock();
+    const rough = within(block).getByRole('checkbox', { name: /only show the rough area/i });
+    expect(rough).not.toBeChecked();
+    await userEvent.click(rough);
+    expect(within(block).getByText('Within a mile of 40.46° N, 74.00° W')).toBeInTheDocument();
+    expect(within(block).queryByText('40.46120° N, 73.99770° W')).not.toBeInTheDocument();
+    const map = within(block).getByRole('group', { name: 'Map of the area this photo was taken in' });
+    expect(map.querySelectorAll('.leaflet-marker-icon')).toHaveLength(0);
+    expect(within(block).getByText(/the crew will see this circle on your catch, not the spot\./i)).toBeInTheDocument();
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: { lat: 40.4612, lng: -73.9977, isPrivate: false, isRough: true } }));
+  });
+
+  test('the rough box starts where it was last left on this device', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    const first = render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await userEvent.click(within(await spotBlock()).getByRole('checkbox', { name: /only show the rough area/i }));
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    first.unmount();
+
+    render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await pickPhoto(photoAt(41.0712, -71.8571));
+    expect(within(await spotBlock()).getByRole('checkbox', { name: /only show the rough area/i })).toBeChecked();
   });
 
   test('ticking the box without posting changes nothing for next time', async () => {
@@ -450,7 +487,7 @@ describe('a photo that says where it was taken', () => {
     await submit();
     await screen.findByRole('dialog', { name: /catch logged/i });
 
-    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true };
+    const spot = { lat: 40.4612, lng: -73.9977, isPrivate: true, isRough: false };
     expect(submitTournamentEntry).toHaveBeenNthCalledWith(1, expect.objectContaining({ spot }));
     expect(submitTournamentEntry).toHaveBeenNthCalledWith(2, expect.objectContaining({ spot }));
   });
@@ -583,7 +620,7 @@ describe('the weather where a photo was taken', () => {
     await fillCatch();
     await submit();
     await screen.findByRole('dialog', { name: /catch logged/i });
-    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false } }));
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false, isRough: false } }));
   });
 
   test('when none can be found the form says so, and the catch goes up without', async () => {
