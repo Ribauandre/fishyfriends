@@ -1,4 +1,4 @@
-import { periodFor, msUntilNextPeriod, isDark, PERIODS, seasonFor, SEASONS_OF_YEAR, SEASON_LABELS } from './gameClock';
+import { periodFor, msUntilNextPeriod, seasonFor, SEASON_LABELS } from './gameClock';
 
 const at = (hour, minute = 0) => new Date(2026, 5, 15, hour, minute, 0);
 
@@ -14,7 +14,6 @@ test('the real clock decides the period on the dock', () => {
   expect(periodFor(at(23))).toBe('night');
   expect(periodFor(at(2))).toBe('night');
   expect(periodFor(at(4, 59))).toBe('night');
-  PERIODS.forEach((period) => expect(typeof period).toBe('string'));
 });
 
 test('the calendar decides the season, by month', () => {
@@ -25,14 +24,7 @@ test('the calendar decides the season, by month', () => {
   expect(seasonFor(new Date(2026, 10, 30))).toBe('fall');
   expect(seasonFor(new Date(2026, 11, 1))).toBe('winter');
   expect(seasonFor(new Date(2026, 1, 28))).toBe('winter');
-  SEASONS_OF_YEAR.forEach((season) => expect(SEASON_LABELS[season]).toBeTruthy());
-});
-
-test('dusk and night are dark; dawn and day are not', () => {
-  expect(isDark('night')).toBe(true);
-  expect(isDark('dusk')).toBe(true);
-  expect(isDark('dawn')).toBe(false);
-  expect(isDark('day')).toBe(false);
+  ['spring', 'summer', 'fall', 'winter'].forEach((season) => expect(SEASON_LABELS[season]).toBeTruthy());
 });
 
 test('the scene knows exactly how long until the next re-tint', () => {

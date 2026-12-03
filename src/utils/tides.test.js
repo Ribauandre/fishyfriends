@@ -1,6 +1,7 @@
-import { HALF_DAY, LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TIDES_API, TURN_REACH_MILES, TideError, clockAt, dayStart, fetchTides, laterText, loadStations, milesBetween, nearStations, nearestStation, recallStation, rememberStation, stationFor, tideText, tidesOfDay, tidesText } from './tides';
+import { HALF_DAY, LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TIDES_API, TURN_REACH_MILES, TideError, clockAt, dayStart, fetchTides, laterText, loadStations, milesBetween, nearStations, recallStation, rememberStation, stationFor, tideText, tidesOfDay, tidesText } from './tides';
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+const nearestStation = (place, stations, options = {}) => nearStations(place, stations, { ...options, count: 1 })[0] || null;
 // An answer shaped like NOAA's own (read off the live service, December 2026): GMT times to
 // the minute, feet as text, H or L.
 const PREDICTIONS = { predictions: [

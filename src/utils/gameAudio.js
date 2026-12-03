@@ -18,8 +18,6 @@ function writeMuted(muted) {
 
 const AudioContextClass = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
 
-export const audioSupported = Boolean(AudioContextClass);
-
 let context = null;
 let master = null;
 let ambience = null;
@@ -42,7 +40,7 @@ export function unlockAudio() { ensureContext(); }
 
 export function isMuted() { return muted; }
 
-export function setMuted(nextMuted) {
+function setMuted(nextMuted) {
   muted = nextMuted;
   writeMuted(muted);
   if (master && context) master.gain.setTargetAtTime(muted ? 0 : 1, context.currentTime, 0.02);

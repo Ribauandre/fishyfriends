@@ -25,7 +25,7 @@ export function upgradeCost(currentLevel) {
 // formulas see), up to MAX_REBUILDS. Each rebuild costs more than the last, and the points
 // to level the track back up on top, so a maxed player always has somewhere to put a catch.
 export const MAX_REBUILDS = 5;
-export const REBUILD_LEVEL_BONUS = 0.5;
+const REBUILD_LEVEL_BONUS = 0.5;
 export function rebuildCost(rebuilds = 0) { return 1500 + 500 * rebuilds; }
 export function rebuildBonus(rebuilds = 0) { return Math.min(MAX_REBUILDS, Math.max(0, rebuilds)) * REBUILD_LEVEL_BONUS; }
 // The level a track plays at: its bought level plus what its rebuilds earned.

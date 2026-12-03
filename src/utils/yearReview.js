@@ -38,7 +38,7 @@ const positive = (value) => { const number = Number(value); return Number.isFini
 const larger = (a, b) => (a === null ? b : b === null ? a : Math.max(a, b));
 const plural = (number, one, many = `${one}s`) => (number === 1 ? one : many);
 
-export const count = (value) => Number(value || 0).toLocaleString('en-US');
+const count = (value) => Number(value || 0).toLocaleString('en-US');
 // A length or a weight as it is said: to a tenth, and no ".0".
 export const sized = (value) => String(Math.round(Number(value) * 10) / 10);
 

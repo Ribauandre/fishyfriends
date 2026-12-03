@@ -17,11 +17,11 @@ export function rememberYearOfFishSeen(userId, year) {
 
 // What a link into the story carries, so that closing it can step back to the page it was
 // opened from (the page itself only trusts a step back when a link says so).
-export const FROM_APP = { fromApp: true };
+const FROM_APP = { fromApp: true };
 
 // While the Year of Fish is a preview (REVIEW_AUDIENCE in utils/reviewSeason.js) its ways in
 // say so: the admin is the only one looking at them, and should know the crew isn't.
-export function PreviewTag() {
+function PreviewTag() {
   if (!reviewIsPreview()) return null;
   return <span className="yof-preview-tag">Preview · only you can see this</span>;
 }

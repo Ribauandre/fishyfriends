@@ -21,14 +21,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out the backup scripts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -54,7 +54,7 @@ jobs:
 
       - name: Keep the sealed copy for 90 days
         if: steps.copy.outputs.made == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           # This repository is public, so anyone signed in to GitHub can download this file.
           # It is ciphertext: the key that opens it has never been on GitHub.

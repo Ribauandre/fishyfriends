@@ -18,16 +18,13 @@ jobs:
           SUPABASE_URL: ${{ secrets.REACT_APP_SUPABASE_URL || vars.REACT_APP_SUPABASE_URL }}
           SUPABASE_KEY: ${{ vars.REACT_APP_SUPABASE_PUBLISHABLE_DEFAULT_KEY || secrets.REACT_APP_SUPABASE_PUBLISHABLE_DEFAULT_KEY }}
         # Asks for the sign-in page's totals: the one thing the public key may still read,
-        # and a real query, which is what counts as activity. (The API root this used to
-        # fetch needs a secret key now and never reached the database.)
+        # and a real query, which is what counts as activity. Anything but a success fails
+        # the run, so a keep-alive that has stopped working shows red on the Actions tab
+        # instead of passing quietly while the project heads for a pause.
         run: |
-          curl -sS -o /dev/null -w 'club_stats: HTTP %{http_code}\n' -X POST \
+          curl -sS --fail -o /dev/null -w 'club_stats: HTTP %{http_code}\n' -X POST \
             "$SUPABASE_URL/rest/v1/rpc/club_stats" \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
             -H "Content-Type: application/json" \
             -d '{}'
-        continue-on-error: true
-
-      - name: Log success
-        run: echo "Database activity check completed"

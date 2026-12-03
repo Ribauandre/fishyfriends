@@ -124,10 +124,9 @@ export function fishShadowFor(lengthUnits) {
   return FISH_SHADOWS.reduce((best, s) => (Math.abs(s.w - want) < Math.abs(best.w - want) ? s : best), FISH_SHADOWS[0]);
 }
 
-// The game's logo on the world's art pixel (scripts/pixelFish.mjs --logo, from the sticker the
-// game used to show, assets/props/logo.webp, which nothing imports any more so it stays out of the
-// build): 150 x 168 art pixels, on the loading screen and for a beat on the stage once the dock is
-// up — drawn at a whole multiple of its pixels, pixelated, never rotated.
+// The game's logo on the world's art pixel (scripts/pixelFish.mjs --logo, from art/logo/logo.png):
+// 150 x 168 art pixels, on the loading screen and for a beat on the stage once the dock is up —
+// drawn at a whole multiple of its pixels, pixelated, never rotated.
 export const GAME_LOGO_PIXEL = logoPixel;
 export const GAME_LOGO_SIZE = { w: 150, h: 168 };
 // The derby prize: a golden pennant that flies from the champion's rod tip, three flutter frames

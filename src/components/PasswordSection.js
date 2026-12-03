@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { MIN_PASSWORD_LENGTH } from '../utils/passwordCheck';
 
-export const PASSWORD_ANCHOR = 'password';
+const PASSWORD_ANCHOR = 'password';
 
 // Your password and where you're signed in. Changing the password asks for the current one
 // (a phone left unlocked shouldn't be enough to lock you out) and signs the account out
