@@ -1,4 +1,4 @@
-import { geocodePlace, fetchConditions, skyLabel, compassDirection, moonPhase } from './fishingConditions';
+import { geocodePlace, fetchConditions, skyLabel, compassDirection } from './fishingConditions';
 
 afterEach(() => {
   delete global.fetch;
@@ -58,11 +58,4 @@ test('compassDirection converts degrees to the nearest compass point', () => {
   expect(compassDirection(90)).toBe('E');
   expect(compassDirection(181)).toBe('S');
   expect(compassDirection(null)).toBe('');
-});
-
-test('moonPhase returns a known phase name for a known date', () => {
-  // The reference new moon itself.
-  expect(moonPhase(new Date(Date.UTC(2000, 0, 6, 18, 14))).name).toBe('New moon');
-  // Roughly half a synodic month later should land on a full moon.
-  expect(moonPhase(new Date(Date.UTC(2000, 0, 21, 12, 0))).name).toBe('Full moon');
 });

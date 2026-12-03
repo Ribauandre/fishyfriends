@@ -33,7 +33,6 @@ function groupByAngler(entries: Catch[]) {
 
 function MonthDetail({ entries, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const groups = React.useMemo(() => groupByAngler(entries), [entries]);
-  if (!entries.length) return <div className="empty-state"><FishIllustration species="smallmouth" className="empty-state-sticker" /><p className="month-empty">No catches yet. Somebody's gotta break the ice.</p></div>;
   return <div className="month-catches">{groups.map((group) => group.length === 1
     ? <MonthCatch key={group[0].id} entry={group[0]} currentUserId={currentUserId} onDelete={onDelete} highlighted={group[0].id === highlightId} highlightCommentId={group[0].id === highlightId ? highlightCommentId : null} onSpotChange={onSpotChange} />
     : <MonthCatchGroup key={group[0].user_id} entries={group} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div>;
@@ -86,18 +85,24 @@ function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightComm
   </div>;
 }
 
-function MonthCard({ month, index, entries, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { month: string; index: number; entries: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
+// A month of the board. One with catches opens to show them, and is shown open if it is the
+// month the page was opened in, the month a catch was just logged to, or holds the catch a
+// link pointed at. One without is a plain line: there is nothing behind it to open.
+function MonthCard({ month, index, entries, openAtFirst, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { month: string; index: number; entries: Catch[]; openAtFirst: boolean; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const containsHighlight = highlightId ? entries.some((entry) => entry.id === highlightId) : false;
-  const [open, setOpen] = React.useState(index < 2 || containsHighlight);
-  return <div className={`month-card ${entries.length ? 'has-catches' : ''} ${open ? 'is-open' : ''}`}><button className="month-card-header" type="button" onClick={() => setOpen(!open)} aria-expanded={open}><span className="month-number">{String(index + 1).padStart(2, '0')}</span><span className="month-name"><strong>{month}</strong><small>{entries.length ? `${entries.length} catches logged` : 'Waiting for a catch'}</small></span><span className={`month-state ${entries.length ? 'complete' : ''}`}>{entries.length ? '✓' : '—'}</span><span className="expand-icon">{open ? '−' : '+'}</span></button>{open && <div className="month-card-detail reveal-in"><MonthDetail entries={entries} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} /></div>}</div>;
+  const [open, setOpen] = React.useState(openAtFirst || containsHighlight);
+  React.useEffect(() => { if (openAtFirst) setOpen(true); }, [openAtFirst]);
+  const number = <span className="month-number">{String(index + 1).padStart(2, '0')}</span>;
+  if (!entries.length) return <div className="month-card"><div className="month-card-header is-empty">{number}<span className="month-name"><strong>{month}</strong><small>Waiting for a catch</small></span><span className="month-state">—</span></div></div>;
+  return <div className={`month-card has-catches ${open ? 'is-open' : ''}`}><button className="month-card-header" type="button" onClick={() => setOpen(!open)} aria-expanded={open}>{number}<span className="month-name"><strong>{month}</strong><small>{entries.length === 1 ? '1 catch logged' : `${entries.length} catches logged`}</small></span><span className="month-state complete">✓</span><span className="expand-icon">{open ? '−' : '+'}</span></button>{open && <div className="month-card-detail reveal-in"><MonthDetail entries={entries} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} /></div>}</div>;
 }
 
-export default function Participants({ catches, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { catches: Catch[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
+// `openMonths`: the indexes of the months to show open (the one it is now, and one just logged to).
+export default function Participants({ catches, openMonths = [], currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { catches: Catch[]; openMonths?: number[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const entries = React.useMemo(() => {
     const grouped: Record<string, Catch[]> = {};
     for (const entry of catches) grouped[entry.month] = [...(grouped[entry.month] || []), entry];
     return grouped;
   }, [catches]);
-  const currentParticipants = Array.from(new Set(catches.map((entry) => entry.angler_name)));
-  return <div className="participants-panel"><div className="participant-summary"><div><strong>{currentParticipants.length}</strong><span>active anglers</span></div><div><strong>{Object.values(entries).filter((monthEntries) => monthEntries.length).length.toString().padStart(2, '0')}</strong><span>months complete</span></div><div><strong>{12 - Object.values(entries).filter((monthEntries) => monthEntries.length).length}</strong><span>months ahead</span></div></div><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to inspect catches</span></div><div className="months-grid">{months.map((month, index) => <MonthCard key={month} month={month} index={index} entries={entries[month] || []} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div></div></div>;
+  return <div className="participants-panel"><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to see its catches</span></div><div className="months-grid">{months.map((month, index) => <MonthCard key={month} month={month} index={index} entries={entries[month] || []} openAtFirst={openMonths.includes(index)} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div></div></div>;
 }

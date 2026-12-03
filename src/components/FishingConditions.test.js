@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 
-// (The card links to the forecast page, so it is drawn inside a router.)
+// (The line is a link to the forecast page, so it is drawn inside a router.)
 const render = (ui) => renderBare(<MemoryRouter>{ui}</MemoryRouter>);
 
 function mockFetchSequence(...responses) {
@@ -45,12 +45,13 @@ test('shows conditions once geocoding and the forecast both resolve', async () =
     { ok: true, json: async () => ({ current: { temperature_2m: 61.8, wind_speed_10m: 17.9, wind_direction_10m: 0, cloud_cover: 100, weather_code: 3 } }) },
   );
   render(<FishingConditions />);
-  expect(await screen.findByText('62°F')).toBeInTheDocument();
-  expect(screen.getByText('Overcast')).toBeInTheDocument();
-  expect(screen.getByText('18 mph')).toBeInTheDocument();
-  expect(screen.getByText(/RARITAN BAY/)).toBeInTheDocument();
-  // Right now is this card's; which day to go is the forecast page's.
-  expect(screen.getByRole('link', { name: /the week ahead/i })).toHaveAttribute('href', '/forecast');
+  // One line — where, how warm, the sky, the wind — and the whole of it is the way to the week's forecast.
+  const line = await screen.findByRole('link', { name: /the week ahead/i });
+  expect(line).toHaveAttribute('href', '/forecast');
+  expect(line).toHaveTextContent('RIGHT NOW · RARITAN BAY');
+  expect(line).toHaveTextContent('62°F · Overcast · wind N 18 mph');
+  // The moon and the cloud cover are the forecast page's to say.
+  expect(line).not.toHaveTextContent(/moon|cloud/i);
 });
 
 test('caches a successful geocode so a second mount does not re-geocode', async () => {
@@ -60,12 +61,12 @@ test('caches a successful geocode so a second mount does not re-geocode', async 
     { ok: true, json: async () => ({ current: { temperature_2m: 61.8, wind_speed_10m: 17.9, wind_direction_10m: 0, cloud_cover: 100, weather_code: 3 } }) },
   );
   const { unmount } = render(<FishingConditions />);
-  await screen.findByText('62°F');
+  await screen.findByText(/62°F/);
   unmount();
 
   fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ current: { temperature_2m: 70, wind_speed_10m: 5, wind_direction_10m: 0, cloud_cover: 10, weather_code: 0 } }) });
   render(<FishingConditions />);
-  expect(await screen.findByText('70°F')).toBeInTheDocument();
+  expect(await screen.findByText(/70°F/)).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(fetchMock.mock.calls[2][0]).toMatch(/api\.open-meteo\.com\/v1\/forecast/);
 });

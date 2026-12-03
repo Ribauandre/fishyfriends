@@ -7,8 +7,10 @@ import { useAuth } from '../context/AuthContext';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 
+// The section sits folded under its heading until it is opened; these tests are about what is
+// inside it, so they arrive by the link that opens it (#password) unless they say otherwise.
 let auth;
-function renderSection(overrides = {}) {
+function renderSection(overrides = {}, at = '/profile#password') {
   auth = {
     user: { id: 'user-1', email: 'andre@example.com' },
     passwordWarning: false,
@@ -17,7 +19,7 @@ function renderSection(overrides = {}) {
     ...overrides,
   };
   useAuth.mockReturnValue(auth);
-  return render(<MemoryRouter initialEntries={['/profile']}><Routes>
+  return render(<MemoryRouter initialEntries={[at]}><Routes>
     <Route path="/profile" element={<PasswordSection />} />
     <Route path="/account" element={<div>Sign-in page</div>} />
   </Routes></MemoryRouter>);
@@ -28,6 +30,30 @@ async function fill(current, next, again = next) {
   await userEvent.type(screen.getByLabelText('New password'), next);
   await userEvent.type(screen.getByLabelText(/new password again/i), again);
 }
+
+test('it is folded to its heading until it is opened, and folds away again', async () => {
+  renderSection({}, '/profile');
+  const heading = screen.getByRole('button', { name: /password & devices/i });
+  expect(heading).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /sign out everywhere/i })).not.toBeInTheDocument();
+  await userEvent.click(heading);
+  expect(heading).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /sign out everywhere/i })).toBeInTheDocument();
+  await userEvent.click(heading);
+  expect(screen.queryByLabelText('Current password')).not.toBeInTheDocument();
+});
+
+test('a link to #password finds it open, and so does a password that is in breach dumps', () => {
+  const { unmount } = renderSection({}, '/profile#password');
+  expect(screen.getByRole('button', { name: /password & devices/i })).toHaveAttribute('aria-expanded', 'true');
+  unmount();
+  renderSection({ passwordWarning: true }, '/profile');
+  expect(screen.getByRole('button', { name: /password & devices/i })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('alert')).toHaveTextContent(/data breaches/i);
+  expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+});
 
 test('changes the password with the current one, then clears the form', async () => {
   renderSection();

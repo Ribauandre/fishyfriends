@@ -265,6 +265,25 @@ function reasonsFor(holding, m, kindKey, before) {
   return reasons;
 }
 
+// A stretch as a day's own row lists it: its facts, with the ones that hold it at its level
+// marked (`held`), and the reasons no fact says (`unsaid`: fog, a river still up after rain,
+// rain that is light but hardly stops). The row marks the fact instead of saying it twice —
+// "Wind W 18 mph gusting to 32" over "Wind W 18 mph, gusts 32".
+const FACT_OF = { wind: 0, gust: 0, waves: 1, thunder: 2, ice: 2, snow: 2, cold: 3 };
+function markedFacts(m, kindKey, holding, before) {
+  const texts = [windText(m, kindKey), wavesText(m, kindKey), rainText(m), airText(m)];
+  const held = new Set();
+  const unsaid = [];
+  for (const limit of holding) {
+    const slot = limit.what === 'rain' ? (limit.level === 'fair' ? undefined : 2) : FACT_OF[limit.what];
+    if (slot !== undefined && texts[slot]) held.add(slot); else unsaid.push(limit);
+  }
+  return {
+    marked: texts.map((text, slot) => ({ text, held: held.has(slot) })).filter((fact) => fact.text),
+    unsaid: unsaid.length ? reasonsFor(unsaid, m, kindKey, before) : [],
+  };
+}
+
 // One stretch read: its level, what holds it there, and how it is put.
 function readStretch(kindKey, hours, before) {
   const m = measure(hours);
@@ -316,7 +335,7 @@ function fallen(hours, until, span) {
   return Math.round(total * 100) / 100;
 }
 
-// One day at one place: `{ day, level, when, why, then, facts, early, over, am, pm, all }`.
+// One day at one place: `{ day, level, when, why, then, facts, marked, unsaid, early, over, am, pm, all }`.
 // `when` is 'all day', 'morning' or 'afternoon' — the half the level is for; `then` is the
 // other half when it is worse ({ when, level, why }). `over` is a today with no daylight
 // left to fish.
@@ -336,7 +355,7 @@ export function readDay(kindKey, forecast, index, { now = 0, first = index } = {
   const am = half(light.filter((hour) => hour.t < middle), opens, middle);
   const pm = half(light.filter((hour) => hour.t >= middle), middle, closes);
   const base = { day: span.day, early: index - first >= SURE_DAYS, am, pm };
-  if (!am && !pm) return { ...base, level: null, over: true, when: '', why: [], then: null, facts: [], strain: Infinity };
+  if (!am && !pm) return { ...base, level: null, over: true, when: '', why: [], then: null, facts: [], marked: [], unsaid: [], strain: Infinity };
   if (am && pm && am.level === pm.level) {
     // The same all day: said once, with the whole day's numbers.
     const all = readStretch(kindKey, light, pm.before);
@@ -345,6 +364,7 @@ export function readDay(kindKey, forecast, index, { now = 0, first = index } = {
     return {
       ...base, all, level: am.level, when: 'all day', then: null, facts: factsOf(all.m, kindKey), strain: Math.max(am.strain, pm.strain),
       why: am.level === 'good' ? goodText(all.m, kindKey) : reasonsFor(holding, all.m, kindKey, all.before),
+      ...markedFacts(all.m, kindKey, am.level === 'good' ? [] : holding, all.before),
     };
   }
   const morningWins = am && (!pm || rank(am.level) > rank(pm.level));
@@ -352,6 +372,7 @@ export function readDay(kindKey, forecast, index, { now = 0, first = index } = {
   const other = morningWins ? pm : am;
   return {
     ...base, level: better.level, when: morningWins ? 'morning' : 'afternoon', why: better.why, facts: factsOf(better.m, kindKey), strain: better.strain,
+    ...markedFacts(better.m, kindKey, better.level === 'good' ? [] : better.limits.filter((limit) => limit.level === better.level), better.before),
     then: other ? { when: morningWins ? 'afternoon' : 'morning', level: other.level, why: other.why } : null,
   };
 }

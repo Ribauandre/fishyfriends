@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { geocodePlace, fetchConditions, skyLabel, compassDirection, moonPhase } from '../utils/fishingConditions';
+import { geocodePlace, fetchConditions, skyLabel, compassDirection } from '../utils/fishingConditions';
 
 const GEOCODE_CACHE_KEY = 'fishyfriends:conditions-geocode';
 
@@ -49,18 +49,11 @@ export default function FishingConditions() {
 
   if (!homeWater || !conditions || !location) return null;
 
-  const moon = moonPhase();
-  return <section className="table-card fishing-conditions">
-    <div className="section-heading">
-      <div><span className="eyebrow">RIGHT NOW · {location.label.split(',')[0].toUpperCase()}</span><h2>Fishing conditions</h2></div>
-      {/* Right now is this card; which day to go is the forecast page's (Plan > Forecast). */}
-      <Link className="text-link" to="/forecast">The week ahead →</Link>
-    </div>
-    <div className="participant-summary">
-      <div><strong>{conditions.temperatureF}°F</strong><span>{skyLabel(conditions.weatherCode)}</span></div>
-      <div><strong>{conditions.windMph} mph</strong><span>wind {compassDirection(conditions.windDirection)}</span></div>
-      <div><strong>{conditions.cloudCoverPct}%</strong><span>cloud cover</span></div>
-      <div><strong>{moon.name}</strong><span>moon phase</span></div>
-    </div>
-  </section>;
+  // One line: what it is doing at the angler's home water right now. Which day to go, the
+  // moon and everything else about the week is the forecast page's (Plan > Forecast), a tap away.
+  return <Link className="conditions-line" to="/forecast">
+    <span className="eyebrow">RIGHT NOW · {location.label.split(',')[0].toUpperCase()}</span>
+    <strong>{conditions.temperatureF}°F · {skyLabel(conditions.weatherCode)} · wind {compassDirection(conditions.windDirection)} {conditions.windMph} mph</strong>
+    <em>The week ahead <span aria-hidden="true">→</span></em>
+  </Link>;
 }

@@ -12,6 +12,8 @@ test('three bounties a week, the same for everyone, on grounds every member can 
   expect(week).toEqual(weeklyFor(new Date(Date.UTC(2026, 5, 18, 3))));
   expect(week.bounties.map((bounty) => bounty.slot)).toEqual(['ground', 'rarity', 'hours']);
   week.bounties.forEach((bounty) => { expect(bounty.points).toBeGreaterThan(0); expect(bounty.goal.count).toBeGreaterThan(0); expect(weeklyGoalLabel(bounty)).toMatch(/land/i); });
+  // A ground named "The Pier" is "on the Pier", never "on the The Pier": in every week of two years.
+  for (let n = 0; n < 104; n += 1) weeklyFor(new Date(Date.UTC(2026, 0, 5 + n * 7, 12))).bounties.forEach((bounty) => { expect(`${bounty.title} ${weeklyGoalLabel(bounty)}`).not.toMatch(/the the/i); });
   [week.bounties[0], week.bounties[1]].forEach((bounty) => { expect(BIOMES[bounty.goal.biome].charterCost).toBe(0); expect(BIOMES[bounty.goal.biome].requiresQuest).toBeUndefined(); });
   expect(week.bounties[0].goal.biome).not.toBe(week.bounties[1].goal.biome);
   // Next week is a different board.

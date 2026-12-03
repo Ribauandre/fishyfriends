@@ -7,8 +7,14 @@ import { useAuth } from './context/AuthContext';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
-function renderFishYear(route = '/fish-year') {
-  return render(<MemoryRouter initialEntries={[route]}><FishYear /></MemoryRouter>);
+// The board opens on the month it is; `today` says which that is (the page's own is the viewer's date).
+function renderFishYear(route = '/fish-year', today) {
+  return render(<MemoryRouter initialEntries={[route]}><FishYear {...(today ? { today } : {})} /></MemoryRouter>);
+}
+
+// Opens every month that has catches, whatever month the test happens to run in.
+async function openEveryMonth() {
+  for (const header of document.querySelectorAll('.month-card-header[aria-expanded="false"]')) await userEvent.click(header);
 }
 
 function makeBaseAuth() {
@@ -85,7 +91,9 @@ test('submitting logs the catch with the month derived from the date, and adds i
   await waitFor(() => expect(screen.queryByRole('button', { name: /make it official/i })).not.toBeInTheDocument());
   expect(screen.getByRole('dialog', { name: /catch logged/i })).toHaveTextContent(/fish year 2026/i);
   await userEvent.click(screen.getByRole('button', { name: /^done/i }));
-  expect(screen.getByText('Carp')).toBeInTheDocument();
+  // The month it landed in opens on the board, so the fish is seen to have arrived.
+  expect(screen.getByText('March').closest('.month-card-header')).toHaveAttribute('aria-expanded', 'true');
+  expect(document.querySelector('.catch-card-species')).toHaveTextContent('Carp');
 });
 
 test('shows the server error message and keeps the modal open when logging fails', async () => {
@@ -129,6 +137,7 @@ test('bulks multiple catches from the same angler in one month into a single exp
   });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+  await openEveryMonth();
   expect(screen.getByText('2 fish logged this month')).toBeInTheDocument();
   expect(screen.queryByText('Bass')).not.toBeInTheDocument();
   expect(screen.queryByText('Trout')).not.toBeInTheDocument();
@@ -144,6 +153,7 @@ test('tapping the bulked entry expands it to show each individual catch', async 
   });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+  await openEveryMonth();
   const groupToggle = screen.getByRole('button', { name: /2 fish logged this month/i });
   expect(groupToggle).toHaveAttribute('aria-expanded', 'false');
   await userEvent.click(groupToggle);
@@ -162,6 +172,7 @@ test('does not bulk catches from different anglers logged in the same month', as
   });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+  await openEveryMonth();
   expect(screen.getByText('Bass')).toBeInTheDocument();
   expect(screen.getByText('Trout')).toBeInTheDocument();
   expect(screen.queryByText(/fish logged this month/i)).not.toBeInTheDocument();
@@ -264,19 +275,65 @@ describe('streak badge', () => {
   });
 });
 
-describe('season recap', () => {
+describe('the board\'s months', () => {
+  const crew = [
+    { id: 'fy-1', user_id: 'user-2', month: 'January', species: 'Bass', angler_name: 'Kevin', caught_at: '2026-01-05', photo_url: '' },
+    { id: 'fy-2', user_id: 'user-3', month: 'December', species: 'Tautog', angler_name: 'Sam', caught_at: '2026-12-01', photo_url: '' },
+  ];
+  const header = (month) => screen.getByText(month).closest('.month-card-header');
+
+  test('the month it is opens by itself; the rest wait for a tap', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue(crew) });
+    renderFishYear('/fish-year', '2026-12-03');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    expect(header('December')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Tautog')).toBeInTheDocument();
+    expect(header('January')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Bass')).not.toBeInTheDocument();
+    await userEvent.click(header('January'));
+    expect(screen.getByText('Bass')).toBeInTheDocument();
+  });
+
+  test('a month nobody has caught in is one plain line, with nothing to open', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue(crew) });
+    renderFishYear('/fish-year', '2026-02-10');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    // February is the month it is, and it is empty: no panel, no button, no empty-state picture.
+    expect(header('February').tagName).toBe('DIV');
+    expect(header('February')).toHaveTextContent('Waiting for a catch');
+    expect(document.querySelector('.month-card-detail')).toBeNull();
+    expect(screen.queryByText(/break the ice/i)).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { expanded: false }).filter((button) => button.classList.contains('month-card-header'))).toHaveLength(2);
+  });
+
+  test('says "1 catch logged", and how many anglers are in, once', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue([...crew, { id: 'fy-3', user_id: 'user-3', month: 'December', species: 'Cod', angler_name: 'Sam', caught_at: '2026-12-02', photo_url: '' }]) });
+    renderFishYear('/fish-year', '2026-12-03');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    expect(header('January')).toHaveTextContent('1 catch logged');
+    expect(header('December')).toHaveTextContent('2 catches logged');
+    expect(screen.getByText('2 ANGLERS IN')).toBeInTheDocument();
+    expect(screen.queryByText(/months complete|months ahead|active anglers/i)).not.toBeInTheDocument();
+    // The rule is said in the page's first lines and not again in a strip at the bottom.
+    expect(screen.getAllByText(/no photo, it didn't happen/i)).toHaveLength(1);
+    expect(screen.queryByText(/rules/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('the season in a line, under the angler\'s own months', () => {
   afterEach(() => {
     delete navigator.share;
     delete navigator.clipboard;
   });
 
-  test('is hidden until the user has logged at least one catch', async () => {
+  test('is not there until the user has logged a catch', async () => {
     renderFishYear();
     await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-    expect(screen.queryByText(/recap/i)).not.toBeInTheDocument();
+    expect(document.querySelector('.year-board-season')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^share/i })).not.toBeInTheDocument();
   });
 
-  test('summarizes months caught, total catches, and top species for the current user only', async () => {
+  test('says how many fish and which species most, for the current user only, beside the months caught', async () => {
     useAuth.mockReturnValue({
       ...makeBaseAuth(),
       listFishYearCatches: jest.fn().mockResolvedValue([
@@ -288,10 +345,19 @@ describe('season recap', () => {
     });
     renderFishYear();
     await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-    expect(screen.getByText('2026 recap')).toBeInTheDocument();
-    expect(screen.getByText('months caught').previousSibling).toHaveTextContent('2');
-    expect(screen.getByText('total catches').previousSibling).toHaveTextContent('3');
-    expect(screen.getByText('top species').previousSibling).toHaveTextContent('Bass');
+    const footer = document.querySelector('.year-board-footer');
+    expect(footer).toHaveTextContent('2 of 12 months caught');
+    expect(footer.querySelector('.year-board-season')).toHaveTextContent('3 catches · top species Bass');
+    // Said once: the months caught and the streak are not repeated in a second box.
+    expect(screen.getAllByText(/months caught/i)).toHaveLength(1);
+    expect(screen.queryByText(/recap/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/streak/i)).toHaveLength(1);
+  });
+
+  test('one fish is "1 catch"', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue([{ id: 'fy-1', user_id: 'user-1', month: 'January', species: 'Bass', angler_name: 'Me', caught_at: '2026-01-05', photo_url: '' }]) });
+    renderFishYear();
+    await waitFor(() => expect(document.querySelector('.year-board-season')).toHaveTextContent('1 catch · top species Bass'));
   });
 
   test('shares via the Web Share API when available', async () => {
@@ -332,10 +398,10 @@ describe('spot caught', () => {
     { id: 'fy-3', user_id: 'kev', month: 'January', species: 'Fluke', angler_name: 'Kevin', caught_at: '2026-01-11', photo_url: '', spot: { id: 's3', user_id: 'kev', ...place, is_private: false } },
     { id: 'fy-4', user_id: 'kev', month: 'February', species: 'Bass', angler_name: 'Kevin', caught_at: '2026-02-11', photo_url: '' },
   ];
-  // (A species is also named in the season recap, so a card is found by its own caption.)
+  // (A species is also named in the season's line, so a card is found by its own caption.)
   const cardOf = (species) => [...document.querySelectorAll('.catch-card-species')].find((node) => node.textContent === species)?.closest('.catch-card');
   const labelOn = (species) => cardOf(species).querySelector('.spot-caught');
-  const boardIsUp = () => waitFor(() => expect(cardOf('Cod')).toBeTruthy());
+  const boardIsUp = async () => { await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument()); await openEveryMonth(); await waitFor(() => expect(cardOf('Cod')).toBeTruthy()); };
 
   function withSpots(overrides = {}) {
     const auth = {

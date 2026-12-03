@@ -24,6 +24,9 @@ function hash(text) {
 // The three asks. Each is a pure function of the week: a count of fish on one ground, a
 // fish of a rarity on another, and one for the hours — after dark or at first and last
 // light — on any ground. Points rise with the ask.
+// "on the River", "on the Pier": a ground whose own name starts with The doesn't get a second one.
+const onThe = (label) => `on the ${label.replace(/^The /, '')}`;
+
 export function weeklyFor(date = new Date()) {
   const key = weekKey(date);
   const season = seasonFor(weekStart(date));
@@ -43,8 +46,8 @@ export function weeklyFor(date = new Date()) {
     key,
     since: weekStart(date).toISOString(),
     bounties: [
-      { slot: 'ground', title: `${count} on the ${groundA.label}`, goal: { type: 'ground', biome: groundA.key, count }, points: 60 + count * 20 },
-      { slot: 'rarity', title: `${rarity === 'rare' ? 'A rare' : 'An uncommon'} on the ${groundB.label}`, goal: { type: 'rarity', biome: groundB.key, rarity, count: 1 }, points: rarity === 'rare' ? 160 : 100 },
+      { slot: 'ground', title: `${count} ${onThe(groundA.label)}`, goal: { type: 'ground', biome: groundA.key, count }, points: 60 + count * 20 },
+      { slot: 'rarity', title: `${rarity === 'rare' ? 'A rare' : 'An uncommon'} ${onThe(groundB.label)}`, goal: { type: 'rarity', biome: groundB.key, rarity, count: 1 }, points: rarity === 'rare' ? 160 : 100 },
       { slot: 'hours', title: hours === 'night' ? `${hoursCount} after dark` : `${hoursCount} at first or last light`, goal: { type: 'hours', periods: hours === 'night' ? ['night'] : ['dawn', 'dusk'], count: hoursCount }, points: 80 + hoursCount * 20 },
     ],
   };
@@ -52,8 +55,8 @@ export function weeklyFor(date = new Date()) {
 
 export const weeklyGoalLabel = (bounty) => {
   const { goal } = bounty;
-  if (goal.type === 'ground') return `Land ${goal.count} fish on the ${BIOMES[goal.biome].label}, any kind.`;
-  if (goal.type === 'rarity') return `Land a fish of ${goal.rarity} rarity or better on the ${BIOMES[goal.biome].label}.`;
+  if (goal.type === 'ground') return `Land ${goal.count} fish ${onThe(BIOMES[goal.biome].label)}, any kind.`;
+  if (goal.type === 'rarity') return `Land a fish of ${goal.rarity} rarity or better ${onThe(BIOMES[goal.biome].label)}.`;
   return goal.periods.includes('night') ? `Land ${goal.count} fish after dark, anywhere.` : `Land ${goal.count} fish at dawn or dusk, anywhere.`;
 };
 

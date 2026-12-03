@@ -76,7 +76,7 @@ export default function BackupSection() {
   const last = status?.lastRun;
   const busy = phase !== 'idle';
   return <section ref={box} className="table-card photo-privacy backups" id="backups" aria-label="Backups">
-    <div className="section-heading"><div><span className="eyebrow">BACKUPS</span><h2>{!status ? 'Backups' : status.key ? 'Backups are on' : 'No backups yet'}</h2></div></div>
+    <div className="section-heading"><div><span className="eyebrow">NIGHTLY COPIES</span><h2>{!status ? 'Backups' : status.key ? 'Backups are on' : 'No backups yet'}</h2></div></div>
     {status === undefined && <p className="month-empty" role="status">Checking on the backups...</p>}
     {status === null && <p className="month-empty" role="status">Couldn't check on the backups. Reload to try again.</p>}
 

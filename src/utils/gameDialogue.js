@@ -1,8 +1,8 @@
 // The two people you deal with in Cast & Catch. Pure functions pick a line from game state so
 // the NPCs react to what you just did rather than reading a fixed script; nothing here is
 // persisted, and neither character can change the game's numbers — they only comment on them.
-// Both know about the real person too: Sal has seen your actual personal bests, and the
-// bounty board is his idea.
+// Both know about the real person too: Sal has seen your actual personal bests, and paying
+// out at his counter for real catches is his idea.
 import { BIOMES } from './gameBiomes';
 import { speciesLabel } from './gameSpecies';
 import { QUEST_BY_KEY, questState, claimableQuests } from './gameQuests';
@@ -41,7 +41,7 @@ export function shopkeeperLine({ gameProfile, event, personalBests = [], bountie
   const quests = gameProfile?.quests || {};
   const due = claimableQuests(quests).find((quest) => quest.giver === 'shopkeeper');
   if (due) return due.key === 'sals_bull_red' ? "Is that my bull red? Hand it over and I'll square up." : "Is that my bass? Hand it over and I'll square up.";
-  if (bounties.length > 0) return `Saw ${bounties.length === 1 ? 'that real catch' : `${bounties.length} real catches`} in your logbook. Bounty board's paying — cash it in.`;
+  if (bounties.length > 0) return `Saw ${bounties.length === 1 ? 'that real catch' : `${bounties.length} real catches`} in your logbook. The counter's paying — cash it in.`;
   const points = gameProfile?.tackle_points || 0;
   const maxedOut = ['rod_level', 'line_level', 'reel_level', 'bait_level'].every((column) => (gameProfile?.[column] || 1) >= 5);
   if (maxedOut) return "Everything's maxed. I can strip a track down and rebuild it better, if you've got the points — or the charter club's on the wall.";

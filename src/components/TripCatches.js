@@ -11,6 +11,10 @@ import { localToday } from './TripFormModal';
 import { dateWithin } from '../utils/catchDestinations';
 import { applySpotChange } from '../utils/catchSpots';
 
+// The two boards over the catches ("Most fish", "Biggest of each") are a summary, and a
+// summary of two or three fish is those fish again: they wait until there are this many.
+const RECAP_FROM = 4;
+
 export default function TripCatches({ trip, canLog, isCreator }) {
   const { user, listTripCatches, deleteTripCatch } = useAuth();
   const [catches, setCatches] = useState(null);
@@ -38,7 +42,7 @@ export default function TripCatches({ trip, canLog, isCreator }) {
     </div>
     {catches === null && <p className="muted-label">Loading...</p>}
     {catches?.length === 0 && <p className="muted-label">{started ? 'Nothing logged yet.' : `Catches can be logged once the trip starts on ${trip.starts_on}.`}</p>}
-    {recap.total > 0 && <div className="trip-recap">
+    {recap.total >= RECAP_FROM && <div className="trip-recap">
       <div>
         <h3 className="trip-subheading">Most fish ({recap.total} total)</h3>
         <ol className="trip-recap-board">

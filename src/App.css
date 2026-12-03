@@ -167,7 +167,7 @@ button { cursor: pointer; }
 .brand-mark > span { clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px)); }
 .navbar:before { background: repeating-linear-gradient(-45deg, var(--mint) 0 8px, var(--rust) 8px 16px); bottom: -3px; content: ''; height: 3px; left: 0; opacity: .8; position: absolute; right: 0; }
 .text-link { color: var(--mint); font-size: 12px; font-weight: 800; }
-.welcome-banner { background: var(--navy); border: 1px solid #23464d; color: white; display: flex; justify-content: space-between; min-height: 310px; overflow: hidden; padding: 56px 64px; position: relative; }
+.welcome-banner { align-items: center; background: var(--navy); border: 1px solid #23464d; color: white; display: flex; justify-content: space-between; min-height: 0; overflow: hidden; padding: 30px 64px; position: relative; }
 .welcome-banner:after { border: 1px solid rgba(227,251,20,.18); content: ''; height: 180px; position: absolute; right: -60px; top: -70px; transform: rotate(25deg); width: 280px; }
 /* Each section reacts to the same impact on its own clock instead of the page moving as one
    rigid block — a couple of decaying jolts, not a full shake, so it reads as felt rather than
@@ -225,7 +225,8 @@ button { cursor: pointer; }
   100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255,90,31,0); }
 }
 .welcome-banner .eyebrow { color: var(--mint); }
-.welcome-banner h1 { font-size: clamp(38px, 5vw, 64px); letter-spacing: -.01em; line-height: 1.05; margin: 17px 0 16px; max-width: 650px; }
+.welcome-banner h1 { font-size: clamp(28px, 3.4vw, 44px); letter-spacing: -.01em; line-height: 1.05; margin: 10px 0 4px; max-width: 650px; }
+.welcome-banner .text-link { align-items: center; color: var(--mint); display: inline-flex; min-height: 44px; }
 /* Each letter of the headline gets its own jolt instead of the whole line moving as one
    block — staggered left to right so the shock reads as passing through the words, like the
    rest of the page's impact reactions. .shake-word keeps each word glued together so lines
@@ -238,17 +239,6 @@ button { cursor: pointer; }
   40% { transform: translate(2px, -1px) rotate(4deg); }
   60% { transform: translate(-1px, 1px) rotate(-2deg); }
   80% { transform: translate(1px, 0) rotate(1deg); }
-}
-.welcome-banner p { color: #bdd0c9; margin: 0; }
-.hero-actions { align-items: center; display: flex; gap: 26px; margin-top: 32px; }
-.hero-actions .button-quiet { margin-top: 0; width: auto; }
-/* Lands like it got slapped down along with the fish: drops in, overshoots its rotation, then
-   settles at a jaunty angle instead of dead level. */
-.hero-actions .button-primary { animation: button-land .45s cubic-bezier(.34,1.56,.64,1) .32s both; }
-@keyframes button-land {
-  0% { opacity: 0; transform: translateY(-20px) rotate(7deg) scale(.9); }
-  60% { opacity: 1; transform: translateY(2px) rotate(-6deg) scale(1.04); }
-  100% { opacity: 1; transform: translateY(0) rotate(-3deg) scale(1); }
 }
 /* One big sticker slapped across the banner corner, bleeding off the edge — not fish
    swimming through water, so it sits at a fixed angle and only reacts to hover. */
@@ -270,7 +260,7 @@ button { cursor: pointer; }
    keeps every fish inside that room, and as a side effect stops forcing the art past its
    native resolution (it was being stretched 2-3x to fill the width), which was the source
    of the blur. */
-.fish-illustration.hero-sticker { animation: sticker-slap .6s cubic-bezier(.34,1.56,.64,1) both; filter: drop-shadow(0 0 18px rgba(227,251,20,.32)) drop-shadow(4px 6px 0 rgba(3,8,11,.55)); height: auto; max-height: 150px; max-width: 100%; transform: rotate(-7deg); transition: transform .2s ease-out, filter .2s ease-out; width: auto; }
+.fish-illustration.hero-sticker { animation: sticker-slap .6s cubic-bezier(.34,1.56,.64,1) both; filter: drop-shadow(0 0 18px rgba(227,251,20,.32)) drop-shadow(4px 6px 0 rgba(3,8,11,.55)); height: auto; max-height: 120px; max-width: 100%; transform: rotate(-7deg); transition: transform .2s ease-out, filter .2s ease-out; width: auto; }
 .welcome-banner:hover .fish-illustration.hero-sticker { filter: drop-shadow(0 0 26px rgba(227,251,20,.46)) drop-shadow(4px 6px 0 rgba(3,8,11,.55)); transform: rotate(-4deg) scale(1.02); }
 /* Lands like a sticker actually slapped onto the banner: thrown in from off-angle, flattens
    on impact, then wobbles down to its resting tilt instead of just fading or sliding in. */
@@ -314,6 +304,9 @@ button { cursor: pointer; }
 .photo-privacy .form-actions { margin-top: 16px; }
 .photo-privacy .form-actions .button-quiet { margin-top: 0; width: auto; }
 .photo-privacy .month-empty + .month-empty { margin-top: 10px; }
+/* A job that is finished is its heading and nothing under it. */
+.photo-privacy.is-done .section-heading { align-items: center; border-bottom: 0; display: flex; flex-wrap: wrap; gap: 12px 18px; justify-content: space-between; margin-bottom: 0; padding-bottom: 0; }
+.photo-privacy.is-done .section-heading .button-quiet { margin-top: 0; width: auto; }
 .live-channels-steps { color: var(--ink); font-size: 12px; line-height: 1.6; margin: 10px 0; padding-left: 20px; }
 .live-channels-steps li + li { margin-top: 4px; }
 .live-channels .form-error { margin: 0 0 10px; }
@@ -710,6 +703,7 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .forecast-day-read > strong em { color: var(--muted); font-size: 11px; font-style: normal; font-weight: 400; }
 .forecast-day-why { color: var(--ink); font-size: 13px; line-height: 1.45; }
 .forecast-day-facts, .forecast-day-then { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.forecast-day-facts strong { color: var(--ink); font-weight: 700; }
 /* The moon and the tides. Neither changes how a day is rated, so they are the quiet lines of
    a day: the moon drawn under its date (named only on the day of a phase), the tides last.
    The moon is a drawing, not the phone's emoji, so it is the same moon on every phone. */
@@ -841,9 +835,12 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .challenge-actions { align-items: center; display: flex; gap: 12px; }
 .challenge-actions .button-quiet { margin-top: 0; width: auto; }
 .home-agenda { margin-bottom: 35px; margin-top: 34px; }
-.fishing-conditions { margin-bottom: 35px; margin-top: 34px; }
-.fish-year-recap { margin-bottom: 35px; margin-top: 34px; }
-.fish-year-recap .button-quiet { margin-top: 0; width: auto; }
+/* What it is doing at home water right now, in one line that opens the week's forecast. */
+.conditions-line { align-items: center; background: rgba(3,8,11,.35); border: 1px solid var(--line); color: var(--ink); display: grid; gap: 4px 14px; grid-template-columns: minmax(0, 1fr) auto; margin: 34px 0 35px; padding: 14px 16px; text-decoration: none; transition: border-color .15s ease-out; }
+.conditions-line:hover, .conditions-line:focus-visible { border-color: var(--mint); }
+.conditions-line .eyebrow, .conditions-line strong { grid-column: 1; }
+.conditions-line strong { font-size: 14px; }
+.conditions-line em { color: var(--mint); font-size: 12px; font-style: normal; font-weight: 800; grid-column: 2; grid-row: 1 / 3; white-space: nowrap; }
 .personal-year-board { background: var(--navy); border: 1px solid #23464d; color: white; margin-bottom: 35px; padding: 27px 30px 22px; }
 .personal-year-board .section-heading { border-color: #386167; }
 .personal-year-board .section-heading h2 { color: white; }
@@ -862,6 +859,10 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .year-board-footer { align-items: center; border-top: 1px solid #386167; display: flex; justify-content: space-between; margin-top: 20px; padding-top: 18px; }
 .year-board-footer strong { color: var(--mint); font-size: 12px; }
 .year-board-footer span { color: #9bb6b1; font-size: 11px; }
+.year-board-count { display: flex; flex-direction: column; gap: 4px; }
+.year-board-season { align-items: center; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: flex-end; }
+.year-board-season .button-quiet { margin-top: 0; min-height: 40px; padding: 8px 14px; width: auto; }
+.year-board-season .button-quiet span { color: inherit; font-size: inherit; }
 .species-board .section-heading { margin-bottom: 8px; }
 .species-legend { margin-top: 16px; }
 .species-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); margin-top: 16px; }
@@ -902,7 +903,7 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .species-board#fish-bingo { margin-top: 22px; }
 .profile-admin-link { display: block; margin-top: 14px; }
 .bug-report-panel { margin-top: 22px; }
-.bug-report-panel > p { color: var(--muted); font-size: 13px; margin: 0; }
+.bug-report-panel .reveal-in > p { color: var(--muted); font-size: 13px; margin: 16px 0 0; }
 .update-banner { align-items: center; background: var(--cream); border: 2px solid var(--mint); bottom: calc(20px + env(safe-area-inset-bottom)); box-shadow: var(--sticker-shadow); display: flex; gap: 14px; left: 50%; max-width: calc(100% - 24px); padding: 10px 12px 10px 16px; position: fixed; transform: translateX(-50%); z-index: 90; }
 .update-banner span { color: var(--ink); font-size: 13px; font-weight: 700; }
 .update-banner .button { margin-top: 0; white-space: nowrap; width: auto; }
@@ -913,7 +914,7 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 /* A field a password manager reads and nobody sees (the account's email beside a password
    form): the display rules for form fields would otherwise put it on the page. */
 .settings-card input[hidden], .auth-form input[hidden] { display: none; }
-.password-panel > p:not(.form-error) { color: var(--muted); font-size: 12px; margin: 14px 0 0; }
+.password-panel .reveal-in > p:not(.form-error) { color: var(--muted); font-size: 12px; margin: 14px 0 0; }
 .password-panel .text-button { background: none; border: 0; color: var(--teal); font: inherit; padding: 0; text-decoration: underline; }
 .password-panel form > .password-reset-sent { display: block; margin: 12px 0 0; }
 /* Passkeys (Profile, and the button under the sign-in form): a list in the licences' own
@@ -1003,6 +1004,8 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .trip-species-chips button { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; }
 .trip-layout { display: grid; gap: 18px; grid-template-columns: 1fr 1fr; margin-bottom: 18px; }
 .trip-subheading { font-size: 14px; margin: 20px 0 8px; }
+.trip-math-toggle { align-items: center; background: transparent; border: 0; color: var(--mint); cursor: pointer; display: inline-flex; font-family: var(--font-head); font-size: 12px; font-weight: 800; gap: 8px; letter-spacing: .06em; margin-top: 14px; min-height: 44px; padding: 0; text-transform: uppercase; }
+.trip-math-toggle .expand-icon { font-size: 16px; }
 .trip-target-species { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; margin: 0; padding: 0; }
 .trip-target-species li { align-items: center; display: flex; flex-direction: column; font-size: 12px; font-weight: 700; gap: 4px; width: 92px; }
 .trip-target-species .fish-illustration { height: auto; width: 84px; }
@@ -1203,17 +1206,14 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
 .lightbox-caption { display: flex; flex: none; justify-content: center; }
 .lightbox-caption .spot-caught { background: var(--cream); }
 .lightbox-close { background: var(--cream); border: 0; border-radius: 50%; color: var(--ink); font-size: 25px; height: 38px; line-height: 1; position: absolute; right: max(25px, calc(env(safe-area-inset-right) + 12px)); top: max(25px, calc(env(safe-area-inset-top) + 12px)); width: 38px; }
-.participant-summary { border-bottom: 1px solid var(--line); display: flex; margin-bottom: 24px; padding-bottom: 23px; }
-.participant-summary div { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-width: 145px; padding: 0 22px; }
-.participant-summary div:first-child { border-left: 0; padding-left: 0; }
-.participant-summary strong { font-size: 25px; letter-spacing: 0; }
-.participant-summary span { color: var(--muted); font-size: 10px; margin-top: 4px; }
 .progress-board-heading { align-items: center; display: flex; justify-content: space-between; margin-bottom: 10px; }
 .months-grid { border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(2, 1fr); }
 .month-card { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
 .month-card:nth-child(even) { border-right: 0; }
 .month-card-header { align-items: center; background: transparent; border: 0; color: var(--ink); display: grid; gap: 12px; grid-template-columns: 30px 1fr 26px 18px; min-height: 68px; padding: 12px 15px; text-align: left; transition: background .15s ease-out; width: 100%; }
 .month-card-header:hover { background: #f2f5ec; }
+.month-card-header.is-empty { grid-template-columns: 30px 1fr 26px; min-height: 52px; padding-bottom: 8px; padding-top: 8px; }
+.month-card-header.is-empty .month-name strong { color: var(--muted); }
 .month-number { color: var(--muted); font-size: 10px; font-weight: 800; }
 .month-name strong, .month-name small { display: block; }
 .month-name strong { font-size: 13px; }
@@ -1281,9 +1281,15 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
   .notification-panel { max-width: calc(100vw - 24px); top: calc(100% + 12px); width: 300px; }
   .navbar-right { gap: 14px; }
   .nav-log-catch.button { padding: 8px 11px; }
-  .welcome-banner { flex-direction: column; min-height: 0; padding: 35px 26px; }
-  .welcome-banner > div { max-width: 100%; }
-  .fishing-scene { inset: auto; margin: 22px -16px -18px auto; position: relative; width: 108%; }
+  /* On a phone the headline has the banner's whole width (beside the sticker it broke words
+     in two on a narrow one), and the sticker shares the last row with "See the board". */
+  .welcome-banner { display: block; padding: 22px 20px 12px; }
+  .welcome-banner > div:first-child { max-width: none; }
+  .welcome-banner .text-link { min-height: 60px; }
+  .welcome-banner > .fishing-scene { height: 60px; inset: auto 14px 12px auto; max-width: none; position: absolute; width: 120px; z-index: 0; }
+  .fish-illustration.hero-sticker { max-height: 60px; }
+  .conditions-line { grid-template-columns: minmax(0, 1fr); }
+  .conditions-line em { grid-column: 1; grid-row: auto; padding-top: 4px; }
   .profile-layout { grid-template-columns: 1fr; }
   .auth-page { display: block; margin: -28px -16px -92px; }
   .auth-story { min-height: auto; padding: max(58px, calc(24px + env(safe-area-inset-top))) 24px 36px; }
@@ -1317,11 +1323,9 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
   .year-month-grid { grid-template-columns: repeat(3, 1fr); }
   .year-month { min-height: 78px; padding: 9px; }
   .year-month strong { font-size: 14px; margin: 9px 0 6px; }
-  .year-board-footer { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .year-board-footer { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .year-board-season { justify-content: space-between; width: 100%; }
   .table-card { padding: 18px 12px; }
-  .participant-summary div { min-width: 0; padding: 0 10px; }
-  .participant-summary strong { font-size: 21px; }
-  .participant-summary span { font-size: 9px; }
   .months-grid { display: block; }
   .month-card { border-right: 0; }
   .month-catches { gap: 10px; grid-template-columns: 1fr; }
@@ -1380,7 +1384,7 @@ h1, h2, h3, strong { font-family: 'Avenir Next', 'Helvetica Neue', Arial, sans-s
 h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
 .eyebrow, .nav-link, .button, .brand-mark strong, .status-badge, .status-badge-muted, .avatar-upload, .text-link, .auth-switch button, .month-number, .year-month-number, .rule-index, .muted-label { font-family: var(--font-head); letter-spacing: .06em; }
 .button, .nav-link, .brand-mark strong { text-transform: uppercase; }
-.participant-summary strong, .year-month strong, .rank-size strong, .auth-stat-row strong { font-family: var(--font-display); }
+.year-month strong, .rank-size strong, .auth-stat-row strong { font-family: var(--font-display); }
 .page-wrapper { background-image: radial-gradient(circle at 10% 30%, rgba(255,107,74,.05), transparent 24rem); }
 .welcome-banner { background-image: var(--tex-halftone-faint), linear-gradient(115deg, rgba(7,20,25,.98), rgba(8,61,67,.94)); background-size: 7px 7px, auto; }
 .button-quiet { border-color: var(--line); color: var(--ink); }
@@ -1403,6 +1407,7 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
 .confirmation-icon { background: var(--mint); color: var(--deep); }
 .leaderboard-row { color: var(--ink); }
 .leaderboard-row:hover, .month-card-header:hover { background: #14282c; }
+.month-card-header.is-empty:hover { background: transparent; }
 .leaderboard-detail, .month-card-detail { background: #14282c; }
 .leaderboard-detail h3, .catch-card-caption strong, .month-name strong { color: var(--ink); }
 .mini-avatar { background: #203b32; color: var(--mint); }

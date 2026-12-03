@@ -36,9 +36,3 @@ export function tripShareText(trip, { perPersonCents = 0, spotsLeft = null } = {
 export function tripUrl(origin, tripId) {
   return `${origin}/trips/${tripId}`;
 }
-
-// Opens Messages (iMessage on an iPhone or Mac) with the text filled in and no one picked
-// yet, so the sender chooses the group thread.
-export function messagesUrl(text, url) {
-  return `sms:?&body=${encodeURIComponent(`${text}\n${url}`)}`;
-}
