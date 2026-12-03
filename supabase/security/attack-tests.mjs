@@ -54,6 +54,7 @@ const SPOT_KEV_BOARD = 'a0000000-0000-0000-0000-000000000010'; // shared, on Kev
 const SPOT_KEV_ENTRY = 'a0000000-0000-0000-0000-000000000011'; // the same fish on the tournament board: the same place, shared
 const SPOT_KEV_SECRET = 'a0000000-0000-0000-0000-000000000012'; // private, on Kev's personal best
 const SPOT_MIA_SECRET = 'a0000000-0000-0000-0000-000000000013'; // private, on Mia's Fish Year catch
+const WEATHER_KEV = 'a0000000-0000-0000-0000-000000000014'; // the weather on Kev's Fish Year catch
 
 const APP_TABLES = [
   'profiles', 'personal_bests', 'personal_best_comments', 'personal_best_likes',
@@ -63,7 +64,7 @@ const APP_TABLES = [
   'game_profiles', 'game_catches', 'fishing_licenses',
   'waypoint_maps', 'waypoint_map_members', 'waypoints',
   'trips', 'trip_attendees', 'trip_expenses', 'trip_settlements', 'trip_items', 'trip_catches',
-  'payment_contacts', 'river_gauges', 'catch_spots', 'fishing_places',
+  'payment_contacts', 'river_gauges', 'catch_spots', 'fishing_places', 'catch_weather',
 ];
 
 const SEED = `
@@ -125,6 +126,9 @@ const SEED = `
     ('${SPOT_KEV_ENTRY}', '${KEV}', null, '${ENTRY}', null, 40.45678, -74.12345, false),
     ('${SPOT_KEV_SECRET}', '${KEV}', null, null, '${PB1}', 40.11111, -74.22222, true),
     ('${SPOT_MIA_SECRET}', '${MIA}', '${FY_MIA}', null, null, 39.90001, -74.05002, true);
+  delete from public.catch_weather;
+  insert into public.catch_weather (id, user_id, fish_year_catch_id, observed_on, observed_hour, temp_f, high_f, low_f, wind_mph, gust_mph, wind_dir, cloud_pct, weather_code, rain_in, pressure_hpa, pressure_change) values
+    ('${WEATHER_KEV}', '${KEV}', '${FY_KEV}', current_date - 3, 9, 54.2, 57.0, 44.1, 12.0, 20.5, 315, 100, 3, 0.12, 1009.5, -2.5);
   insert into public.payment_contacts (user_id, zelle, apple_cash_phone) values
     ('${ADMIN}', 'owner@example.test', '+15550000001'), ('${KEV}', '+15550000002', ''), ('${MIA}', 'mia@example.test', '+15550000004')
   on conflict (user_id) do nothing;
@@ -346,6 +350,47 @@ add(KEV, 'deleting a catch takes its spot with it', `delete from public.fish_yea
 add(ADMIN, 'a catch its trip\'s creator removes takes its spot too, though a private spot was never theirs to see', `${nobody(spot(KEV, 'trip_catch_id', TC_KEV, { hidden: true }))} ${becoming(ADMIN)} delete from public.trip_catches where id = '${TC_KEV}'; ${nobody(`select count(*) as n from public.catch_spots where user_id = '${KEV}' and lat = 41.00001`)}`, { value: '0' });
 add(KEV, 'cannot add more spots in a day than one account may', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1001) g`)} ${becoming(KEV)} insert into public.catch_spots (user_id, trip_catch_id, lat, lng) select '${KEV}', id, 41, -73 from public.trip_catches where species like 'limit %'`, { error: 'P0001', says: /more spots than one account can add in a day \(the limit is 1,000\)/ });
 add(KEV, 'can add right up to that many', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1000) g`)} ${becoming(KEV)} insert into public.catch_spots (user_id, trip_catch_id, lat, lng) select '${KEV}', id, 41, -73 from public.trip_catches where species like 'limit %'`, rows(1000));
+
+// --- Catch weather (0052): what the weather was where a catch's photo was taken. No place is
+// in it, so the whole club reads it; it goes on a catch of your own, once, and is never changed --
+const weather = (who, column, id, { day = 'current_date - 1', hour = '9', more = '' } = {}) =>
+  `insert into public.catch_weather (user_id, ${column}, observed_on, observed_hour, temp_f, high_f, low_f, wind_mph, weather_code${more ? `, ${more.split('=')[0].trim()}` : ''}) values ('${who}', '${id}', ${day}, ${hour}, ${hour === 'null' ? 'null' : '51.3'}, 57, 44, 8.5, 3${more ? `, ${more.split('=')[1].trim()}` : ''})`;
+
+add('anon', 'cannot put weather on a catch', weather(KEV, 'trip_catch_id', TC_KEV), DENIED);
+add('anon', 'cannot take weather off', 'delete from public.catch_weather', DENIED);
+add(NEWBIE, 'sees no weather while waiting', select('catch_weather'), rows(0));
+add(NEWBIE, 'cannot put weather on anything while waiting', weather(NEWBIE, 'trip_catch_id', TC_KEV), DENIED);
+add(NEWBIE, 'cannot take weather off while waiting', 'delete from public.catch_weather', rows(0));
+add(GONE, 'sees no weather once removed', select('catch_weather'), rows(0));
+add(MIA, 'reads the weather on Kev\'s catch: it is the club\'s to see', `select temp_f::text from public.catch_weather where fish_year_catch_id = '${FY_KEV}'`, { value: '54.2' });
+add(ADMIN, 'so does the admin', select('catch_weather'), rows(1));
+
+add(KEV, 'puts the weather on a catch of his own and reads it back', `${weather(KEV, 'trip_catch_id', TC_KEV)} returning id`, rows(1));
+add(KEV, 'keeps a whole day\'s, with no hour', `${weather(KEV, 'trip_catch_id', TC_KEV, { hour: 'null' })} returning (observed_hour is null)::text`, { value: 'true' });
+add(MIA, 'cannot put weather of hers on a catch of Kev\'s', weather(MIA, 'trip_catch_id', TC_KEV), DENIED);
+add(MIA, 'cannot put it there in Kev\'s name either', weather(KEV, 'trip_catch_id', TC_KEV), DENIED);
+add(KEV, 'cannot put a second record on the same catch', weather(KEV, 'fish_year_catch_id', FY_KEV), { error: '23505' });
+add(KEV, 'cannot put one record on two catches', `insert into public.catch_weather (user_id, fish_year_catch_id, trip_catch_id, observed_on, high_f) values ('${KEV}', '${FY_KEV}', '${TC_KEV}', current_date, 60)`, { error: '23514' });
+add(KEV, 'cannot put weather on no catch at all', `insert into public.catch_weather (user_id, observed_on, high_f) values ('${KEV}', current_date, 60)`, DENIED);
+add(KEV, 'cannot keep a record of nothing', `insert into public.catch_weather (user_id, trip_catch_id, observed_on) values ('${KEV}', '${TC_KEV}', current_date)`, { error: '23514' });
+add(KEV, 'cannot keep an hour that isn\'t one', weather(KEV, 'trip_catch_id', TC_KEV, { hour: '24' }), { error: '23514' });
+add(KEV, 'cannot keep a whole day with a temperature of the moment', `insert into public.catch_weather (user_id, trip_catch_id, observed_on, temp_f, high_f) values ('${KEV}', '${TC_KEV}', current_date, 51, 60)`, { error: '23514' });
+add(KEV, 'cannot keep weather for a day that hasn\'t come', weather(KEV, 'trip_catch_id', TC_KEV, { day: 'current_date + 5' }), { error: '23514' });
+add(KEV, 'cannot keep weather from before there are records of it', weather(KEV, 'trip_catch_id', TC_KEV, { day: `date '1900-07-04'` }), { error: '23514' });
+add(KEV, 'cannot keep a wind off the scale', weather(KEV, 'trip_catch_id', TC_KEV, { more: 'gust_mph = 900' }), { error: '23514' });
+add(KEV, 'nor a sky that is more than all cloud', weather(KEV, 'trip_catch_id', TC_KEV, { more: 'cloud_pct = 101' }), { error: '23514' });
+add(KEV, 'nor a barometer that reads nonsense', weather(KEV, 'trip_catch_id', TC_KEV, { more: 'pressure_hpa = 12' }), { error: '23514' });
+
+add(KEV, 'cannot change the weather once it is logged', `update public.catch_weather set temp_f = 80 where id = '${WEATHER_KEV}'`, DENIED);
+add(KEV, 'cannot hang it on somebody else\'s catch', `update public.catch_weather set fish_year_catch_id = '${FY_MIA}' where id = '${WEATHER_KEV}'`, DENIED);
+add('postgres', 'nothing about a weather record can be updated by a member', `select 1 from information_schema.role_column_grants where table_schema = 'public' and table_name = 'catch_weather' and privilege_type = 'UPDATE' and grantee in ('authenticated', 'anon', 'PUBLIC')`, rows(0));
+add('postgres', 'and it holds no position', `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'catch_weather' and column_name ~ '(lat|lng|lon|position|place)'`, rows(0));
+add(MIA, 'cannot take the weather off Kev\'s catch', `delete from public.catch_weather where id = '${WEATHER_KEV}'`, rows(0));
+add(ADMIN, 'nor can the admin', `delete from public.catch_weather where id = '${WEATHER_KEV}'`, rows(0));
+add(KEV, 'takes it off his own', `delete from public.catch_weather where id = '${WEATHER_KEV}' returning id`, rows(1));
+add(KEV, 'deleting a catch takes its weather with it', `delete from public.fish_year_catches where id = '${FY_KEV}'; ${nobody(`select count(*) as n from public.catch_weather where id = '${WEATHER_KEV}'`)}`, { value: '0' });
+add(KEV, 'cannot add more weather records in a day than one account may', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1001) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, { error: 'P0001', says: /more weather records than one account can add in a day \(the limit is 1,000\)/ });
+add(KEV, 'can add right up to that many', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1000) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, rows(1000));
 
 // --- Backups (0046): the key the nightly copies are sealed to, and the note of each copy ------
 // Neither table is in the API; the admin goes through two functions, and nobody else gets in.

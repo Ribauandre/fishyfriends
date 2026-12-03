@@ -8,6 +8,7 @@ jest.mock('../lib/supabase');
 import { __mock } from '../lib/supabase';
 // eslint-disable-next-line import/first
 import { joinRefusal } from '../test-utils/supabaseMock';
+import { WEATHER_COLUMNS, cleanWeather, weatherToRow } from '../utils/catchWeather';
 
 // The real thing redraws a photo on a canvas or cuts its metadata out, and refuses a file
 // that is neither; the stand-in files here ("bytes") aren't photos, so it is passed through.
@@ -3159,6 +3160,316 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
 
     await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true }], error: null }); });
     expect(result.current.personalBests).toEqual([]);
+  });
+});
+
+describe('catch weather (what it was doing where a catch\'s photo was taken)', () => {
+  const photo = () => new File(['bytes'], 'fish.jpg', { type: 'image/jpeg' });
+  const builders = (table) => __mock.current.fromCalls.map((name, index) => (name === table ? __mock.current.from.mock.results[index].value : null)).filter(Boolean);
+  // What the form hands over: Open-Meteo's answer for the photo's place and hour, as utils/catchWeather.js shapes it.
+  const weather = { day: '2026-06-12', hour: 9, tempF: 71.4, highF: 77, lowF: 68.1, windMph: 18, gustMph: 22.1, windDir: 337, cloudPct: 0, code: 0, rainIn: 0.37, pressureHpa: 1017.3, pressureChange: -1.2 };
+  const record = weatherToRow(weather);
+  // (The database hands a numeric back as text.)
+  const kept = (more = {}) => ({ data: { id: 'w-1', user_id: 'user-1', ...record, temp_f: '71.4', low_f: '68.1', pressure_hpa: '1017.3', ...more }, error: null });
+  const asRead = { ...cleanWeather(weather), id: 'w-1', user_id: 'user-1' };
+
+  async function signedInWithBests(bests, records = null) {
+    __mock.setResponse('profiles', { data: fakeProfileRow, error: null });
+    __mock.setResponse('personal_bests', { data: bests, error: null });
+    __mock.setResponse('custom_species', { data: [], error: null });
+    if (records) __mock.setResponse('catch_weather', { data: records, error: null });
+    __mock.current.auth.getSession.mockResolvedValue({ data: { session: { user: fakeUser } } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.personalBests).toHaveLength(bests.length));
+    return result;
+  }
+
+  describe('saving it with a catch', () => {
+    test('a Fish Year catch with a photo keeps the weather handed over, beside the catch', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1', species: 'Striped Bass' }, error: null }]);
+      __mock.setResponse('catch_weather', kept());
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Striped Bass', caughtAt: '2026-06-12', file: photo(), weather });
+
+      expect(response.error).toBeNull();
+      const [saved] = builders('catch_weather');
+      expect(saved.insert).toHaveBeenCalledWith({
+        user_id: 'user-1', fish_year_catch_id: 'fy-1', observed_on: '2026-06-12', observed_hour: 9, temp_f: 71.4, high_f: 77, low_f: 68.1,
+        wind_mph: 18, gust_mph: 22.1, wind_dir: 337, cloud_pct: 0, weather_code: 0, rain_in: 0.37, pressure_hpa: 1017.3, pressure_change: -1.2,
+      });
+      expect(saved.select).toHaveBeenCalledWith(WEATHER_COLUMNS);
+      // No place is in it: nothing of where the photo was taken goes into this table.
+      expect(Object.keys(saved.insert.mock.calls[0][0]).filter((column) => /lat|lng|place|position/.test(column))).toEqual([]);
+      // The catch comes back with its weather on it, for the page that is showing the board.
+      expect(response.catchEntry).toEqual({ id: 'fy-1', species: 'Striped Bass', weather: asRead });
+      expect(response.weatherFailed).toBeUndefined();
+    });
+
+    test('a tournament entry and a trip catch keep theirs the same way, each beside its own row', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('tournament_entries', { data: { id: 'entry-1' }, error: null });
+      __mock.setResponse('trip_catches', { data: { id: 'tc-1' }, error: null });
+      __mock.setResponse('catch_weather', kept());
+
+      const entered = await result.current.submitTournamentEntry({ tournamentId: 't1', species: 'Fluke', size: 22, caughtAt: '2026-06-12', file: photo(), weather });
+      const onTrip = await result.current.logTripCatch({ tripId: 'trip-1', species: 'Fluke', lengthIn: 22, caughtAt: '2026-06-12', file: photo(), weather });
+
+      const [first, second] = builders('catch_weather');
+      expect(first.insert).toHaveBeenCalledWith(expect.objectContaining({ tournament_entry_id: 'entry-1', observed_on: '2026-06-12' }));
+      expect(second.insert).toHaveBeenCalledWith(expect.objectContaining({ trip_catch_id: 'tc-1', observed_on: '2026-06-12' }));
+      expect(entered.entry.weather).toEqual(asRead);
+      expect(onTrip.tripCatch.weather).toEqual(asRead);
+    });
+
+    test('a whole day\'s weather is kept as one: no hour, no temperature of the moment', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_weather', kept({ observed_hour: null, temp_f: null, pressure_change: null }));
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), weather: { ...weather, hour: null } });
+
+      expect(builders('catch_weather')[0].insert).toHaveBeenCalledWith(expect.objectContaining({ observed_hour: null, temp_f: null, pressure_change: null, high_f: 77 }));
+      expect(response.catchEntry.weather).toMatchObject({ hour: null, tempF: null, highF: 77 });
+    });
+
+    test('it is held to what the table keeps before it is sent, whatever is handed over', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_weather', kept());
+
+      await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), weather: { ...weather, tempF: 71.44444, windMph: 9999, cloudPct: 250, extra: 'DROP TABLE' } });
+
+      const sent = builders('catch_weather')[0].insert.mock.calls[0][0];
+      expect(sent).toMatchObject({ temp_f: 71.4, wind_mph: 300, cloud_pct: 100 });
+      expect(sent.extra).toBeUndefined();
+    });
+
+    test('weather comes with a photo: with no photo, none is saved whatever is handed over', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', weather });
+
+      expect(response.error).toBeNull();
+      expect(__mock.current.fromCalls).not.toContain('catch_weather');
+      expect(response.catchEntry).toEqual({ id: 'fy-1' });
+    });
+
+    test('with none handed over, or something that isn\'t weather, nothing is saved', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }, { data: null, error: null }, { data: { id: 'fy-2' }, error: null }]);
+
+      const none = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo() });
+      const junk = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Fluke', caughtAt: '2026-06-13', file: photo(), weather: { tempF: 70 } });
+
+      expect(__mock.current.fromCalls).not.toContain('catch_weather');
+      expect(none.weatherFailed).toBeUndefined();
+      expect(junk.weatherFailed).toBeUndefined();
+    });
+
+    test('weather that can\'t be saved never fails the catch: the catch is in, and the form is told', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }, { data: null, error: null }, { data: { id: 'fy-2' }, error: null }]);
+      __mock.setResponse('catch_weather', { data: null, error: new Error('new row violates row-level security policy') });
+
+      const refused = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), weather });
+      expect(refused.error).toBeNull();
+      expect(refused.catchEntry).toEqual({ id: 'fy-1' });
+      expect(refused.weatherFailed).toBe(true);
+
+      __mock.setResponse('catch_weather', () => { throw new Error('offline'); });
+      const offline = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Fluke', caughtAt: '2026-06-13', file: photo(), weather });
+      expect(offline.error).toBeNull();
+      expect(offline.weatherFailed).toBe(true);
+    });
+
+    test('a spot and the weather are saved side by side, and one failing costs the other nothing', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1' }, error: null }]);
+      __mock.setResponse('catch_spots', { data: null, error: new Error('refused') });
+      __mock.setResponse('catch_weather', kept());
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { lat: 40.4612, lng: -73.9977, isPrivate: true }, weather });
+
+      expect(response.error).toBeNull();
+      expect(response.spotFailed).toBe(true);
+      expect(response.weatherFailed).toBeUndefined();
+      expect(response.catchEntry).toEqual({ id: 'fy-1', weather: asRead });
+    });
+
+    test('a catch that isn\'t logged leaves no weather behind', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: null, error: new Error('refused') }]);
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), weather });
+
+      expect(response.error).toBeTruthy();
+      expect(__mock.current.fromCalls).not.toContain('catch_weather');
+    });
+  });
+
+  describe('a personal best', () => {
+    test('a new best with a photo keeps its weather, and the best in hand carries it', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('personal_bests', { data: { id: 'pb-new', species: 'Striped Bass' }, error: null });
+      __mock.setResponse('catch_weather', kept());
+
+      const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '38 in', caughtAt: '2026-06-12', file: photo(), weather }));
+
+      const [saved] = builders('catch_weather');
+      expect(saved.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'user-1', personal_best_id: 'pb-new', observed_on: '2026-06-12', observed_hour: 9 }));
+      // A first best has nothing to take off first.
+      expect(saved.delete).not.toHaveBeenCalled();
+      expect(response.bestEntry.weather).toEqual(asRead);
+      await waitFor(() => expect(result.current.personalBests.find((best) => best.id === 'pb-new').weather).toEqual(asRead));
+    });
+
+    test('beaten with a new photo, the old photo\'s weather goes before the new one is put on', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'w-old', user_id: 'user-1', personal_best_id: 'pb-1', ...record, observed_on: '2025-10-04', temp_f: 55 }]);
+      await waitFor(() => expect(result.current.personalBests[0].weather).toMatchObject({ id: 'w-old', day: '2025-10-04', tempF: 55 }));
+      const before = builders('catch_weather').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '40 in' }, error: null });
+      __mock.setResponse('catch_weather', [{ data: null, error: null }, kept({ id: 'w-new' })]);
+      await act(async () => { await result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '40 in', caughtAt: '2026-06-12', file: photo(), weather }); });
+
+      const [removal, addition] = builders('catch_weather').slice(before);
+      expect(removal.delete).toHaveBeenCalled();
+      expect(removal.eq).toHaveBeenCalledWith('personal_best_id', 'pb-1');
+      expect(removal.eq).toHaveBeenCalledWith('user_id', 'user-1');
+      expect(addition.insert).toHaveBeenCalledWith(expect.objectContaining({ personal_best_id: 'pb-1', observed_on: '2026-06-12' }));
+      await waitFor(() => expect(result.current.personalBests[0].weather).toEqual({ ...asRead, id: 'w-new' }));
+    });
+
+    test('beaten with a new photo that has no weather, the old weather still goes', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'w-old', user_id: 'user-1', personal_best_id: 'pb-1', ...record }]);
+      await waitFor(() => expect(result.current.personalBests[0].weather).toBeTruthy());
+      const before = builders('catch_weather').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '40 in' }, error: null });
+      __mock.setResponse('catch_weather', { data: null, error: null });
+      await act(async () => { await result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '40 in', caughtAt: '2026-07-01', file: photo(), weather: null }); });
+
+      const after = builders('catch_weather').slice(before);
+      expect(after).toHaveLength(1);
+      expect(after[0].delete).toHaveBeenCalled();
+      expect(after[0].insert).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.personalBests[0].size_label).toBe('40 in'));
+      expect(result.current.personalBests[0].weather).toBeUndefined();
+    });
+
+    test('saved again with no new photo, it keeps the weather that came with the photo it has', async () => {
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'w-old', user_id: 'user-1', personal_best_id: 'pb-1', ...record }]);
+      await waitFor(() => expect(result.current.personalBests[0].weather).toBeTruthy());
+      const before = builders('catch_weather').length;
+
+      __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '31 in' }, error: null });
+      const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '31 in', caughtAt: '2026-07-01', weather }));
+
+      expect(builders('catch_weather')).toHaveLength(before);
+      expect(response.bestEntry.weather).toEqual({ ...asRead, id: 'w-old' });
+    });
+  });
+
+  describe('reading it back', () => {
+    const rows = [{ id: 'fy-1', user_id: 'user-2', species: 'Fluke' }, { id: 'fy-2', user_id: 'user-1', species: 'Cod' }];
+    const theirs = { id: 'w-9', user_id: 'user-2', fish_year_catch_id: 'fy-1', ...record };
+
+    test('the Fish Year board asks for the weather on its catches along with their spots, and each lands on its own catch', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false }], error: null });
+      __mock.setResponse('catch_weather', { data: [theirs], error: null });
+      const before = builders('catch_weather').length;
+
+      const board = await result.current.listFishYearCatches(2026, { spots: true });
+
+      const [asked] = builders('catch_weather').slice(before);
+      expect(asked.select).toHaveBeenCalledWith(`${WEATHER_COLUMNS}, fish_year_catch_id`);
+      expect(asked.in).toHaveBeenCalledWith('fish_year_catch_id', ['fy-1', 'fy-2']);
+      // Everybody's: nothing narrows it to this account's.
+      expect(asked.eq).not.toHaveBeenCalled();
+      expect(board[0]).toEqual({ ...rows[0], spot: { id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false }, weather: { ...cleanWeather(weather), id: 'w-9', user_id: 'user-2' } });
+      expect(board[1]).toEqual(rows[1]);
+    });
+
+    test('a catch can have the weather and no spot: the spot was kept private, or left off', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      __mock.setResponse('catch_spots', { data: [], error: null });
+      __mock.setResponse('catch_weather', { data: [theirs], error: null });
+
+      const board = await result.current.listFishYearCatches(2026, { spots: true });
+
+      expect(board[0].spot).toBeUndefined();
+      expect(board[0].weather).toMatchObject({ day: '2026-06-12', tempF: 71.4 });
+    });
+
+    test('Home and Profile read the same catches without asking for weather at all', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      const before = builders('catch_weather').length;
+
+      await expect(result.current.listFishYearCatches(2026)).resolves.toEqual(rows);
+
+      expect(builders('catch_weather')).toHaveLength(before);
+    });
+
+    test('a tournament\'s entries, a trip\'s catches and the crew\'s bests bring theirs', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('tournament_entries', { data: [{ id: 'entry-1', user_id: 'user-2' }], error: null });
+      __mock.setResponse('trip_catches', { data: [{ id: 'tc-1', user_id: 'user-2' }], error: null });
+      __mock.setResponse('profiles', { data: [{ id: 'user-2', display_name: 'Marta' }], error: null });
+      __mock.setResponse('personal_bests', { data: [{ id: 'pb-9', user_id: 'user-2', species: 'Cod' }], error: null });
+      __mock.setResponse('catch_weather', { data: [{ ...theirs, fish_year_catch_id: null, tournament_entry_id: 'entry-1', trip_catch_id: 'tc-1', personal_best_id: 'pb-9' }], error: null });
+
+      const entries = await result.current.listTournamentEntries('t1', { spots: true });
+      const catches = await result.current.listTripCatches('trip-1');
+      const anglers = await result.current.listAnglers({ spots: true });
+
+      expect(entries[0].weather).toMatchObject({ day: '2026-06-12' });
+      expect(catches[0].weather).toMatchObject({ day: '2026-06-12' });
+      expect(anglers[0].personalBests[0].weather).toMatchObject({ day: '2026-06-12' });
+    });
+
+    test('a long board is asked about eighty catches at a time', async () => {
+      const result = await setupSignedIn();
+      const many = Array.from({ length: 170 }, (_, index) => ({ id: `fy-${index}`, user_id: 'user-2' }));
+      __mock.setResponse('fish_year_catches', { data: many, error: null });
+      __mock.setResponse('catch_weather', { data: [], error: null });
+      const before = builders('catch_weather').length;
+
+      await result.current.listFishYearCatches(2026, { spots: true });
+
+      expect(builders('catch_weather').slice(before).map((builder) => builder.in.mock.calls[0][1].length)).toEqual([80, 80, 10]);
+    });
+
+    test('weather that can\'t be read costs the board nothing but the weather', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', { data: rows, error: null });
+      __mock.setResponse('catch_weather', { data: null, error: new Error('relation "catch_weather" does not exist') });
+      await expect(result.current.listFishYearCatches(2026, { spots: true })).resolves.toEqual(rows);
+
+      __mock.setResponse('catch_weather', () => { throw new Error('offline'); });
+      await expect(result.current.listFishYearCatches(2026, { spots: true })).resolves.toEqual(rows);
+    });
+  });
+
+  test('own bests carry their weather from sign-in, for the cards on Profile, without the first screen waiting for it', async () => {
+    let answer;
+    __mock.setResponse('profiles', { data: fakeProfileRow, error: null });
+    __mock.setResponse('personal_bests', { data: [{ id: 'pb-1', species: 'Cod' }], error: null });
+    __mock.setResponse('custom_species', { data: [], error: null });
+    __mock.setResponse('catch_weather', () => new Promise((resolve) => { answer = resolve; }));
+    __mock.current.auth.getSession.mockResolvedValue({ data: { session: { user: fakeUser } } });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.personalBests).toEqual([{ id: 'pb-1', species: 'Cod' }]);
+
+    await act(async () => { answer({ data: [{ id: 'w-1', user_id: 'user-1', personal_best_id: 'pb-1', ...record }], error: null }); });
+    await waitFor(() => expect(result.current.personalBests[0].weather).toEqual(asRead));
   });
 });
 

@@ -432,3 +432,19 @@ test('a personal best of yours whose photo said where it was taken wears its spo
   await userEvent.click(labelOn('Striped Bass'));
   expect(screen.getByRole('dialog', { name: "Spot caught: Andre's Striped Bass" })).toHaveTextContent('Only you can see this spot.');
 });
+
+test('a personal best of yours logged with its weather wears that too', async () => {
+  const weather = { id: 'w1', user_id: 'user-1', day: '2026-01-11', hour: 9, tempF: 38.2, highF: 41, lowF: 30, windMph: 12, gustMph: 20, windDir: 315, cloudPct: 100, code: 3, rainIn: 0, pressureHpa: 1021.4, pressureChange: 1.6 };
+  useAuth.mockReturnValue(makeBaseAuth({ personalBests: [
+    { id: 'pb-1', user_id: 'user-1', species: 'Striped Bass', size_label: '38 in', caught_at: '2026-01-11', photo_url: '', spot: { id: 's1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: true }, weather },
+    { id: 'pb-3', user_id: 'user-1', species: 'Tautog', size_label: '18 in', caught_at: '2026-10-12', photo_url: '' },
+  ] }));
+  renderProfile();
+  const bestOf = (species) => screen.getAllByText(species).map((node) => node.closest('.angler-best')).find(Boolean);
+  expect(bestOf('Striped Bass').querySelector('.catch-weather')).toHaveTextContent(/^38°F · Overcast$/);
+  // The spot stays private; the weather beside it is the crew's to see, and says nothing of where.
+  expect(bestOf('Striped Bass').querySelector('.spot-caught')).toHaveTextContent(/private/i);
+  expect(bestOf('Tautog').querySelector('.catch-weather')).toBeNull();
+  await userEvent.click(bestOf('Striped Bass').querySelector('.catch-weather'));
+  expect(screen.getByRole('dialog', { name: "Weather: Andre's Striped Bass" })).not.toHaveTextContent(/40\.46|73\.99/);
+});

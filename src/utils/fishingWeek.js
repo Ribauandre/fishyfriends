@@ -377,7 +377,7 @@ export function readWeek(place, forecast, { now = Date.now() } = {}) {
   const open = days.filter((day) => day && day.level);
   const best = [...open].sort((a, b) => rank(b.level) - rank(a.level) || Number(b.when === 'all day') - Number(a.when === 'all day') || a.strain - b.strain || (a.day < b.day ? -1 : 1))[0] || null;
   const sea = measure(forecast.hours.filter((hour) => hour.t >= now - HOUR && hour.t <= now + 3 * HOUR))?.sea ?? null;
-  return { today, days, best, sea: kindOf(place.kind)?.salt ? sea : null };
+  return { today, offset: forecast.offset || 0, days, best, sea: kindOf(place.kind)?.salt ? sea : null };
 }
 
 // "Good all day: light wind, seas 2 ft and dry." — a day's verdict as a sentence.
@@ -459,6 +459,23 @@ export function answerText(answer, { one = '' } = {}) {
     sentences.push(`${capital(name(skip))} is the one to skip${whats.length ? `: ${listWords(whats)}` : ''}.`);
   }
   return sentences.join(' ');
+}
+
+// --- The moon -------------------------------------------------------------------------------
+// The week's moon in a sentence: the phases that fall in it, by day ("New moon on Tuesday.");
+// or, in a week with none, what the moon is all week. `moons` is [{ day, moon }] with `moon`
+// from utils/moonPhases.js moonOfDay. Where salt water is being asked about, a new or a full
+// moon comes with the reason it matters there: the two biggest runs of tide in a month are
+// the days round them (NOAA's "spring tides": the sun and the moon pulling in a line).
+export function moonText(moons, today, { salt = false } = {}) {
+  const list = (moons || []).filter((entry) => entry && entry.moon);
+  if (!list.length) return '';
+  const when = (day) => (day === today ? 'today' : (today && day === dayPlus(today, 1) ? 'tomorrow' : `on ${dayName(day, today)}`));
+  const phases = list.filter((entry) => entry.moon.key);
+  if (!phases.length) return `${list[0].moon.name} moon all week.`;
+  const said = capital(listWords(phases.map((entry) => `${entry.moon.name.toLowerCase()} ${when(entry.day)}`)));
+  const springs = salt && phases.some((entry) => entry.moon.key === 'new' || entry.moon.key === 'full');
+  return `${said}.${springs ? ' Tides run biggest in the days around it.' : ''}`;
 }
 
 // What the page says its rules are, for the "How this is worked out" list: the numbers above,

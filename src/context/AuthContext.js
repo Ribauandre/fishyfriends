@@ -15,6 +15,7 @@ import { LURES, FLY_ROD } from '../utils/gameLures';
 import { WARDROBE, normalizeLook } from '../utils/anglerLook';
 import { createPhotoLinker, parseStoredPhoto, PHOTO_BUCKETS, PHOTO_LINK_SECONDS } from '../utils/photoLinks';
 import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot } from '../utils/catchSpots';
+import { WEATHER_COLUMNS, attachWeather, weatherFromRow, weatherToRow } from '../utils/catchWeather';
 import { passwordProblem, breachCount, breachMessage } from '../utils/passwordCheck';
 import { browserCanUsePasskeys, passkeyProblem, recallPasskeysOn, rememberPasskeysOn, rememberPasskeyHere, sortPasskeys, PASSKEY_NAME_MAX } from '../utils/passkeys';
 import { openLiveChannel, testLiveChannels, liveChannelVerdict, recallLiveVerdict, rememberLiveVerdict, DOCK_TOPIC, ACTIVITY_TOPIC } from '../utils/liveChannels';
@@ -93,6 +94,31 @@ async function withSpots(kind, rows) {
   }
 }
 
+// Catch weather (migration 0052): rows of one kind of catch with the weather logged beside
+// them (`weather`). It is the whole club's to read — it holds no place — and comes with the
+// same lists a spot does, as one more read; like a spot it is never the reason a list fails.
+async function withWeather(kind, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  const ids = list.map((row) => row?.id).filter(Boolean);
+  if (!ids.length || !isSupabaseConfigured) return list;
+  const column = SPOT_COLUMNS[kind];
+  try {
+    const pieces = [];
+    for (let start = 0; start < ids.length; start += 80) pieces.push(supabase.from('catch_weather').select(`${WEATHER_COLUMNS}, ${column}`).in(column, ids.slice(start, start + 80)));
+    const records = (await Promise.all(pieces)).flatMap((result) => (Array.isArray(result?.data) ? result.data : []));
+    return attachWeather(list, records, column);
+  } catch (weatherError) {
+    return list;
+  }
+}
+
+// What a list of catches brings with it where a page shows them: each one's spot caught and
+// the weather it was caught in, asked for side by side.
+async function withSpotsAndWeather(kind, rows) {
+  const [spotted, weathered] = await Promise.all([withSpots(kind, rows), withWeather(kind, rows)]);
+  return spotted.map((row, index) => (weathered[index]?.weather ? { ...row, weather: weathered[index].weather } : row));
+}
+
 function profileFromUser(user) {
   return { ...defaultProfile, display_name: user?.user_metadata?.display_name || user?.email?.split('@')[0] || defaultProfile.display_name };
 }
@@ -122,18 +148,23 @@ export function AuthProvider({ children }) {
     const { data } = await supabase.from('personal_bests').select('*').eq('user_id', userId).order('created_at', { ascending: true });
     const bests = data || [];
     setPersonalBests(bests);
-    // Their spots caught follow, without the app's first screen being held for them. They are
-    // put on whatever bests are in hand by then — the same ones, almost always; none, if the
-    // account has signed out meanwhile — and never over a spot that is already there.
-    withSpots('personal_best', bests).then((spotted) => {
-      const spots = new Map(spotted.filter((best) => best?.spot).map((best) => [best.id, best.spot]));
-      if (!spots.size) return;
+    // Their spots caught and their weather follow, without the app's first screen being held
+    // for them. They are put on whatever bests are in hand by then — the same ones, almost
+    // always; none, if the account has signed out meanwhile — and never over a spot or a
+    // weather record that is already there.
+    withSpotsAndWeather('personal_best', bests).then((found) => {
+      const extras = new Map(found.filter((best) => best?.spot || best?.weather).map((best) => [best.id, best]));
+      if (!extras.size) return;
       setPersonalBests((current) => {
         let touched = false;
         const next = current.map((best) => {
-          if (!best || best.spot || !spots.has(best.id)) return best;
+          const extra = best && extras.get(best.id);
+          if (!extra) return best;
+          const spot = best.spot || extra.spot;
+          const weather = best.weather || extra.weather;
+          if (spot === best.spot && weather === best.weather) return best;
           touched = true;
-          return { ...best, spot: spots.get(best.id) };
+          return { ...best, ...(spot ? { spot } : {}), ...(weather ? { weather } : {}) };
         });
         return touched ? next : current;
       });
@@ -545,6 +576,37 @@ export function AuthProvider({ children }) {
   const withSavedSpot = (row, saved) => (row && saved.spot ? { ...row, spot: saved.spot } : row);
   const spotOutcome = (saved) => (saved.failed ? { spotFailed: true } : {});
 
+  // --- Catch weather (migration 0052; utils/catchWeather.js, components/CatchWeather.js) ------
+  // What the weather was where and when a catch's photo was taken. The Log a catch form asks
+  // Open-Meteo (about a position rounded to a kilometre, and a date), shows the answer to
+  // whoever is posting, and hands it to the writer unless they leave it off. Like a spot it
+  // is put on a catch this account has just written, never fails the catch (`failed` when one
+  // was asked for and couldn't be kept), and with `replacing` whatever the catch had goes
+  // first: a personal best keeps its row when it is beaten, and the old photo's weather is
+  // not the new photo's.
+  async function saveWeather(kind, catchId, weather, { replacing = false } = {}) {
+    const column = SPOT_COLUMNS[kind];
+    const record = weather ? weatherToRow(weather) : null;
+    if (!catchId || !user) return { weather: null, failed: Boolean(record) };
+    try {
+      if (replacing) await supabase.from('catch_weather').delete().eq(column, catchId).eq('user_id', user.id);
+      if (!record) return { weather: null };
+      const { data, error } = await supabase.from('catch_weather').insert({ user_id: user.id, [column]: catchId, ...record }).select(WEATHER_COLUMNS).maybeSingle();
+      if (error || !data) return { weather: null, failed: true };
+      return { weather: weatherFromRow(data) || weatherFromRow({ ...record, id: data.id, user_id: user.id }) };
+    } catch (weatherError) {
+      return { weather: null, failed: Boolean(record) };
+    }
+  }
+  const withSavedWeather = (row, kept) => (row && kept.weather ? { ...row, weather: kept.weather } : row);
+  const weatherOutcome = (kept) => (kept.failed ? { weatherFailed: true } : {});
+  // A catch's spot and its weather both come off its photo, so there is neither without one;
+  // they are saved side by side once the catch is in.
+  async function saveSpotAndWeather(kind, catchId, { spot, weather, hasPhoto }) {
+    const [saved, kept] = await Promise.all([saveSpot(kind, catchId, hasPhoto ? spot : null), saveWeather(kind, catchId, hasPhoto ? weather : null)]);
+    return { saved, kept };
+  }
+
   // Whether a spot is private is a matter of the place, not of the post: one fish is logged
   // to every board it counts on, and "keep this spot private" that left it showing on two of
   // them would be worse than no switch at all. So both of these act on every spot of this
@@ -593,7 +655,7 @@ export function AuthProvider({ children }) {
     return { ...result, avatarUrl };
   }
 
-  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile, spot }) {
+  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile, spot, weather }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -622,12 +684,15 @@ export function AuthProvider({ children }) {
     if (existing && photoUrl && existing.photo_url && existing.photo_url !== photoUrl) removeStoredPhoto(existing.photo_url);
     // A spot goes with its photo: a new photo brings its own or none, and the one the old photo
     // had is dropped; a best saved again with no new photo keeps the spot it had.
-    const saved = photoUrl ? await saveSpot('personal_best', data?.id, spot, { replacing: Boolean(existing) }) : { spot: existing?.spot || null };
-    const best = withSavedSpot(data, saved);
+    // (The weather goes the same way: it is the weather of where and when the photo was taken.)
+    const [saved, kept] = photoUrl
+      ? await Promise.all([saveSpot('personal_best', data?.id, spot, { replacing: Boolean(existing) }), saveWeather('personal_best', data?.id, weather, { replacing: Boolean(existing) })])
+      : [{ spot: existing?.spot || null }, { weather: existing?.weather || null }];
+    const best = withSavedWeather(withSavedSpot(data, saved), kept);
     setPersonalBests((previous) => existing ? previous.map((entry) => (entry.id === existing.id ? best : entry)) : [...previous, best]);
     setNotice('Personal best saved.');
     registerSpecies(species);
-    return { error: null, bestEntry: best, ...spotOutcome(saved) };
+    return { error: null, bestEntry: best, ...spotOutcome(saved), ...weatherOutcome(kept) };
   }
 
   async function deletePersonalBest(id) {
@@ -639,15 +704,15 @@ export function AuthProvider({ children }) {
     return { error: null };
   }
 
-  // `spots`: bring each best's spot caught with it (the Crew page shows them; a list of names
-  // to invite to a map has no use for them, and isn't made to ask).
+  // `spots`: bring each best's spot caught and its weather with it (the Crew page shows them;
+  // a list of names to invite to a map has no use for them, and isn't made to ask).
   async function listAnglers({ spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
     const [{ data: profiles }, { data: rawBests }] = await Promise.all([
       supabase.from('profiles').select('*'),
       supabase.from('personal_bests').select('*'),
     ]);
-    const bests = spots ? await withSpots('personal_best', rawBests || []) : rawBests;
+    const bests = spots ? await withSpotsAndWeather('personal_best', rawBests || []) : rawBests;
     return (profiles || []).map((anglerProfile) => ({
       profile: anglerProfile,
       personalBests: (bests || []).filter((best) => best.user_id === anglerProfile.id),
@@ -766,15 +831,15 @@ export function AuthProvider({ children }) {
     return { error: error || null };
   }
 
-  // `spots`: the board shows each catch's spot caught; Home's to-do list and Profile's
-  // checklist read the same catches and don't.
+  // `spots`: the board shows each catch's spot caught and the weather it was caught in; Home's
+  // to-do list and Profile's checklist read the same catches and don't.
   async function listFishYearCatches(year, { spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
     const { data } = await supabase.from('fish_year_catches').select('*').eq('year', year).order('created_at', { ascending: true });
-    return spots ? withSpots('fish_year_catch', data || []) : data || [];
+    return spots ? withSpotsAndWeather('fish_year_catch', data || []) : data || [];
   }
 
-  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile, spot }) {
+  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile, spot, weather }) {
     const trimmedSpecies = canonicalSpecies(species, customSpecies);
     if (!trimmedSpecies) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -808,9 +873,8 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('fish_year_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(trimmedSpecies);
-    // (A spot comes off a photo, so there is none without one.)
-    const saved = await saveSpot('fish_year_catch', data?.id, file ? spot : null);
-    return { error: null, catchEntry: withSavedSpot(data, saved), ...spotOutcome(saved) };
+    const { saved, kept } = await saveSpotAndWeather('fish_year_catch', data?.id, { spot, weather, hasPhoto: Boolean(file) });
+    return { error: null, catchEntry: withSavedWeather(withSavedSpot(data, saved), kept), ...spotOutcome(saved), ...weatherOutcome(kept) };
   }
 
   async function deleteFishYearCatch(id) {
@@ -852,12 +916,12 @@ export function AuthProvider({ children }) {
     return { error: null };
   }
 
-  // `spots`: a tournament's own page shows each entry's spot caught; Home, which only asks
-  // who has entered, doesn't.
+  // `spots`: a tournament's own page shows each entry's spot caught and its weather; Home,
+  // which only asks who has entered, doesn't.
   async function listTournamentEntries(tournamentId, { spots = false } = {}) {
     if (!isSupabaseConfigured) return [];
     const { data } = await supabase.from('tournament_entries').select('*').eq('tournament_id', tournamentId).order('size', { ascending: false });
-    return spots ? withSpots('tournament_entry', data || []) : data || [];
+    return spots ? withSpotsAndWeather('tournament_entry', data || []) : data || [];
   }
 
   async function getTournamentEntry(id) {
@@ -866,7 +930,7 @@ export function AuthProvider({ children }) {
     return data;
   }
 
-  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile, spot }) {
+  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile, spot, weather }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const numericSize = Number(size);
@@ -893,8 +957,8 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('tournament_entries').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species);
-    const saved = await saveSpot('tournament_entry', data?.id, file ? spot : null);
-    return { error: null, entry: withSavedSpot(data, saved), ...spotOutcome(saved) };
+    const { saved, kept } = await saveSpotAndWeather('tournament_entry', data?.id, { spot, weather, hasPhoto: Boolean(file) });
+    return { error: null, entry: withSavedWeather(withSavedSpot(data, saved), kept), ...spotOutcome(saved), ...weatherOutcome(kept) };
   }
 
   async function deleteTournamentEntry(id) {
@@ -1953,10 +2017,10 @@ export function AuthProvider({ children }) {
     if (!isSupabaseConfigured || !user) return [];
     const { data, error } = await supabase.from('trip_catches').select('*').eq('trip_id', tripId).order('created_at', { ascending: true });
     if (error) { setNotice(error.message); return []; }
-    return withSpots('trip_catch', data || []);
+    return withSpotsAndWeather('trip_catch', data || []);
   }
 
-  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile, spot }) {
+  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile, spot, weather }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const length = String(lengthIn ?? '').trim();
@@ -1982,8 +2046,8 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from('trip_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species.trim());
-    const saved = await saveSpot('trip_catch', data?.id, file ? spot : null);
-    return { error: null, tripCatch: withSavedSpot(data, saved), ...spotOutcome(saved) };
+    const { saved, kept } = await saveSpotAndWeather('trip_catch', data?.id, { spot, weather, hasPhoto: Boolean(file) });
+    return { error: null, tripCatch: withSavedWeather(withSavedSpot(data, saved), kept), ...spotOutcome(saved), ...weatherOutcome(kept) };
   }
 
   async function deleteTripCatch(id) {

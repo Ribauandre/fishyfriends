@@ -92,21 +92,40 @@ button { cursor: pointer; }
 .spot-owner { border-top: 1px solid var(--line); margin-top: 16px; }
 .catch-modal .spot-owner label.log-catch-option { border-bottom: 0; }
 .catch-modal .spot-owner .form-actions { justify-content: flex-start; margin-top: 4px; }
-.spot-caught { align-items: center; background: transparent; border: 1px solid var(--line); color: var(--mint); cursor: pointer; display: inline-flex; flex-wrap: wrap; font-family: var(--font-head); font-size: 10px; font-weight: 800; gap: 5px; letter-spacing: .08em; line-height: 1.2; min-height: 32px; padding: 6px 10px; text-transform: uppercase; transition: border-color .15s ease-out; }
-.spot-caught:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
-.spot-caught .spot-icon { flex: none; }
+.spot-caught, .catch-weather { align-items: center; background: transparent; border: 1px solid var(--line); color: var(--mint); cursor: pointer; display: inline-flex; flex-wrap: wrap; font-family: var(--font-head); font-size: 10px; font-weight: 800; gap: 5px; letter-spacing: .08em; line-height: 1.2; min-height: 32px; padding: 6px 10px; text-transform: uppercase; transition: border-color .15s ease-out; }
+.spot-caught:focus-visible, .catch-weather:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.spot-caught .spot-icon, .catch-weather .spot-icon { flex: none; }
 /* (Never wider than the column it is in: on the narrowest phone a card's is 96px, and the
    label breaks into two lines there rather than run out of the card.) */
-.spot-caught { max-width: 100%; text-align: left; }
-.spot-caught-label, .spot-caught-private { align-items: center; display: inline-flex; gap: 5px; min-width: 0; }
+.spot-caught, .catch-weather { max-width: 100%; text-align: left; }
+.spot-caught-label, .spot-caught-private, .catch-weather-label { align-items: center; display: inline-flex; gap: 5px; min-width: 0; }
 .spot-caught-private { white-space: nowrap; }
 .spot-caught.is-private { border-style: dashed; }
 .spot-caught-private { color: var(--ink); gap: 3px; }
-@media (hover: hover) { .spot-caught:hover { border-color: var(--mint); } }
+@media (hover: hover) { .spot-caught:hover, .catch-weather:hover { border-color: var(--mint); } }
 .catch-card-spot { margin: 4px 0 2px; }
-/* (On a line of its own: beside the like button it read as one of a pair.) */
-.angler-best .spot-caught, .leaderboard-detail .spot-caught { display: flex; margin-top: 10px; width: fit-content; }
-.trip-catch-grid .spot-caught { align-self: flex-start; margin-top: 4px; }
+/* A catch's spot and its weather, side by side where there is room and one over the other
+   where there isn't. (On a line of their own: beside the like button they read as more of it.) */
+.catch-extras { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.angler-best .catch-extras, .leaderboard-detail .catch-extras { margin-top: 10px; }
+.trip-catch-grid .catch-extras { margin-top: 4px; }
+/* The weather a catch was caught in (components/CatchWeather.js): the same label as the spot,
+   in the ink of a fact rather than the mint of a place to open, and a sheet of what was kept. */
+.catch-weather { color: var(--ink); }
+.weather-facts { border-top: 1px solid var(--line); display: grid; margin: 16px 0 0; }
+.weather-facts > div { align-items: baseline; border-bottom: 1px solid var(--line); display: grid; gap: 12px; grid-template-columns: 108px minmax(0, 1fr); padding: 10px 0; }
+.weather-facts dt { color: var(--muted); font-family: var(--font-head); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.weather-facts dd { color: var(--ink); font-size: 14px; line-height: 1.4; margin: 0; }
+.weather-facts dd .moon-icon { margin-right: 4px; vertical-align: -2px; }
+.catch-modal p.weather-credit { font-size: 11px; margin: 6px 0 0; }
+/* (Small print, but a link somebody may want: a thumb's height to hit.) */
+.weather-credit a, .log-catch-weather-foot a { align-items: center; display: inline-flex; min-height: 36px; }
+/* The form's own weather block, under the date it is the weather of. */
+.log-catch-weather { border: 1px solid var(--line); margin: 22px 0 0; min-width: 0; padding: 4px 14px 12px; }
+.log-catch-weather legend { color: var(--coral); font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .12em; padding: 0 6px; text-transform: uppercase; }
+.catch-modal p.catch-weather-line { color: var(--ink); font-family: var(--font-head); font-size: 14px; font-weight: 700; letter-spacing: .03em; line-height: 1.4; margin: 10px 0 0; }
+.catch-modal p.log-catch-weather-foot { align-items: center; display: flex; flex-wrap: wrap; font-size: 11px; gap: 2px 16px; justify-content: space-between; margin: 6px 0 0; }
+.log-catch-weather button.text-link { background: transparent; border: 0; cursor: pointer; font-size: 12px; min-height: 36px; padding: 6px 0; text-align: left; }
 .log-catch-results { display: grid; gap: 12px; list-style: none; margin: 18px 0 8px; padding: 0; }
 .log-catch-results li { align-items: center; display: flex; gap: 10px; }
 .log-catch-results li > span { color: var(--mint); font-weight: 900; }
@@ -692,6 +711,34 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .forecast-day-read > strong em { color: var(--muted); font-size: 11px; font-style: normal; font-weight: 400; }
 .forecast-day-why { color: var(--ink); font-size: 13px; line-height: 1.45; }
 .forecast-day-facts, .forecast-day-then { color: var(--muted); font-size: 12px; line-height: 1.45; }
+/* The moon and the tides. Neither changes how a day is rated, so they are the quiet lines of
+   a day: the moon drawn under its date (named only on the day of a phase), the tides last.
+   The moon is a drawing, not the phone's emoji, so it is the same moon on every phone. */
+.moon-icon { color: var(--ink); display: inline-block; flex: 0 0 auto; }
+.forecast-page .page-intro .forecast-moon { align-items: flex-start; color: var(--muted); display: flex; gap: 8px; }
+.forecast-page .page-intro .forecast-moon .moon-icon { margin-top: 3px; }
+/* (Under its day, not beside it: beside, the heading of a narrow table ran into the next day's.) */
+.forecast-list-head .forecast-cell .moon-icon { left: 50%; margin-top: 3px; position: absolute; top: 100%; transform: translateX(-50%); }
+/* (One column that can be narrower than what is in it: a drop-down is as wide as its longest
+   line unless told otherwise, and on a 320px phone it pushed the page off the screen.) */
+.forecast-sky { border-bottom: 1px solid var(--line); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); margin-bottom: 13px; padding-bottom: 14px; }
+.forecast-sky > p, .forecast-tide p { margin: 0; }
+.forecast-tide { color: var(--muted); display: grid; font-size: 12px; gap: 6px; grid-template-columns: minmax(0, 1fr); line-height: 1.45; }
+.forecast-tide-pick { color: var(--muted); display: grid; font-size: 10px; font-weight: 800; gap: 6px; grid-template-columns: minmax(0, 1fr); letter-spacing: .12em; text-transform: uppercase; }
+.forecast-tide-pick strong { color: var(--ink); font-size: 14px; letter-spacing: 0; text-transform: none; }
+.forecast-tide-pick select { background: rgba(3,8,11,.5); border: 1px solid var(--line); border-radius: 0; color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 400; letter-spacing: 0; max-width: 100%; min-height: 44px; min-width: 0; outline: none; padding: 10px 12px; text-overflow: ellipsis; text-transform: none; width: 100%; }
+.forecast-tide-pick select:focus { border-color: var(--mint); }
+.forecast-tide-note a, .forecast-tide .text-link { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.forecast-tide-note a:hover { color: var(--mint); }
+/* (A link in a line of small print, and still a thumb's height to hit.) */
+.forecast-tide-note a { display: inline-block; margin: -9px 0; padding: 9px 0; }
+.forecast-tide .text-link { background: transparent; border: 0; font: inherit; min-height: 44px; padding: 0 2px; }
+.forecast-tide-problem { color: var(--coral); }
+.forecast-days .forecast-moon { align-items: center; color: var(--muted); display: flex; font-size: 12px; gap: 8px; line-height: 1.45; }
+.forecast-day-name .forecast-day-moon { align-items: center; color: var(--muted); display: inline-flex; font-size: 11px; gap: 5px; line-height: 1.2; margin-top: 4px; }
+.forecast-day-name .forecast-day-moon.is-phase { color: var(--ink); font-weight: 800; }
+.forecast-day-tides { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.forecast-day-tides b { color: var(--ink); font-size: 10px; font-weight: 800; letter-spacing: .1em; margin-right: 5px; text-transform: uppercase; }
 /* When it was read, and whose numbers they are: side by side where there is room, and the
    credit whole on a line of its own where there isn't (it broke in the middle of its name). */
 .forecast-read-at { display: flex; flex-wrap: wrap; gap: 2px 14px; }
@@ -751,6 +798,13 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
   .forecast-day { gap: 0 12px; grid-template-columns: 78px 18px minmax(0, 1fr); }
   .forecast-kinds { grid-template-columns: minmax(0, 1fr); }
   .place-picker { height: 300px; }
+}
+/* The narrowest phones: an opened tournament entry has under ninety pixels beside its photo,
+   and at 320 its words ran out of the card (the weather label found it). The words go under
+   the photo there, across the card's whole width. */
+@media (max-width: 380px) {
+  .leaderboard-detail { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .leaderboard-detail > div:not(.post-menu) { flex: 0 1 auto; width: 100%; }
 }
 .waiting-room .confirmation-panel .button-quiet { margin-top: 6px; width: auto; }
 @media (max-width: 800px) {
@@ -1258,6 +1312,8 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
   .leaderboard-row { grid-template-columns: 28px 1fr 80px 28px; padding: 15px 10px; }
   .rank-date { display: none; }
   .leaderboard-detail { margin-left: 48px; }
+  /* The words beside the photo take what room is left and wrap inside it. */
+  .leaderboard-detail > div:not(.post-menu) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 }
 @media (max-width: 500px) {
   .nav-link { font-size: 10px; }

@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Forecast, { forgetForecast } from './Forecast';
 import { useAuth } from './context/AuthContext';
 import { fetchForecast, searchTowns } from './utils/fishingForecast';
+import { fetchTides, loadStations } from './utils/tides';
 import { localTime, makeForecast } from './test-utils/forecastFixture';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -11,6 +12,13 @@ jest.mock('./utils/fishingForecast', () => ({
   ...jest.requireActual('./utils/fishingForecast'),
   fetchForecast: jest.fn(),
   searchTowns: jest.fn(),
+}));
+// NOAA's station list and its tables are the tide module's business (utils/tides.test.js):
+// here a handful of stations, and a table made to order.
+jest.mock('./utils/tides', () => ({
+  ...jest.requireActual('./utils/tides'),
+  loadStations: jest.fn(),
+  fetchTides: jest.fn(),
 }));
 // The map is Leaflet's own business (components/PlacePicker.test.js): here it is a button to tap.
 jest.mock('./components/PlacePicker', () => function PlacePicker({ value, onPick, goTo, around }) {
@@ -35,6 +43,23 @@ const PLACES = [
 const WEEK = [breezy, calm, blowing, calm, calm, calm, calm, calm];
 const weeks = (places, byId = {}) => new Map(places.map((place) => [place.id, makeForecast(byId[place.id] || WEEK, { start: START, sea: ['surf', 'ocean', 'bay'].includes(place.kind) })]));
 const answerWith = (byId) => (places, { now }) => Promise.resolve({ byPlace: weeks(places, byId), at: now, seaFailed: false });
+
+const HOUR = 60 * 60 * 1000;
+// Two stations by Sandy Hook, one up the bay, one in New York Harbor, two either side of
+// Island Beach (the bay side of the island turns three and a half hours after the inlet),
+// and one an ocean away. `turn` is when each one's tide turns, in minutes round the half day.
+const STATIONS = [
+  { id: '8531680', name: 'Sandy Hook, Fort Hancock', lat: 40.467, lng: -74.009, turn: 330 },
+  { id: '8531592', name: 'Atlantic Highlands', lat: 40.418, lng: -74.035, turn: 320 },
+  { id: '8531545', name: 'Keyport', lat: 40.44, lng: -74.198, turn: 300 },
+  { id: '8518750', name: 'The Battery', lat: 40.7, lng: -74.014, turn: 345 },
+  { id: '8533535', name: 'Island Beach, Sedge Islands', lat: 39.788, lng: -74.098, turn: 610 },
+  { id: '8533615', name: 'Barnegat Inlet, USCG Station', lat: 39.762, lng: -74.112, turn: 400 },
+  { id: '9414290', name: 'San Francisco', lat: 37.806, lng: -122.465, turn: 100 },
+];
+const ISLAND = { id: 'island', name: 'Island Beach State Park', kind: 'surf', lat: 39.8, lng: -74.09, position: 3, added_by: null, added_by_name: '' };
+// A table from the instant asked about: a high at 2:30 that morning, then a turn every 6 h 12.
+const tableFrom = (startMs, { first = 2.5 } = {}) => { const tides = []; let high = true; for (let t = startMs + first * HOUR; t < startMs + 9 * 24 * HOUR; t += 6.2 * HOUR) { tides.push({ t, high, feet: high ? 4.6 : 0.3 }); high = !high; } return tides; };
 
 function makeBaseAuth(overrides = {}) {
   return {
@@ -68,6 +93,9 @@ const settled = () => waitFor(() => expect(summary()).toMatch(/looks best|No sta
 beforeEach(() => {
   forgetForecast();
   fetchForecast.mockReset().mockImplementation(answerWith({}));
+  loadStations.mockReset().mockResolvedValue(STATIONS);
+  fetchTides.mockReset().mockImplementation(async (stationId, startMs) => tableFrom(startMs));
+  window.localStorage.clear();
   searchTowns.mockReset().mockResolvedValue([]);
   window.scrollTo = jest.fn();
 });
@@ -514,7 +542,7 @@ describe('where it comes from', () => {
     renderAt();
     await settled();
     const sources = screen.getByRole('region', { name: 'How this is worked out' });
-    expect(sources).toHaveTextContent('Weather data by Open-Meteo.com · a new forecast after an hour');
+    expect(sources).toHaveTextContent('Weather data by Open-Meteo.com · tides by NOAA · a new forecast after an hour');
     fireEvent.click(within(sources).getByRole('button', { name: /how this is worked out/i }));
     expect(within(sources).getByRole('link', { name: 'Open-Meteo: Weather Forecast API' })).toHaveAttribute('href', 'https://open-meteo.com/en/docs');
     expect(within(sources).getByRole('link', { name: 'Open-Meteo: Marine Weather API' })).toHaveAttribute('href', 'https://open-meteo.com/en/docs/marine-weather-api');
@@ -524,7 +552,192 @@ describe('where it comes from', () => {
     expect(sources).toHaveTextContent('0.5 in in a day is taken as enough to bring a stream up and colour it, 1 in as enough to put it out for the day, 2 in as flood water');
     expect(within(sources).getByRole('link', { name: 'National Weather Service: marine criteria' })).toHaveAttribute('href', 'https://www.weather.gov/phi/criteria-marine');
     expect(within(sources).getByRole('link', { name: /On The Water/ })).toBeInTheDocument();
+    expect(within(sources).getByRole('link', { name: 'NOAA: Tide Predictions' })).toHaveAttribute('href', 'https://tidesandcurrents.noaa.gov/tide_predictions.html');
+    expect(sources).toHaveTextContent('So does a beach or an ocean place, unless that station turns more than 45 minutes after the first one within 15 miles');
+    expect(sources).toHaveTextContent('the place reads the nearest station that turns within 30 minutes of the first');
+    expect(sources).toHaveTextContent('none is within 20 miles of some places');
+    expect(within(sources).getByRole('link', { name: 'U.S. Naval Observatory: phases of the moon' })).toBeInTheDocument();
+    expect(sources).toHaveTextContent('Neither the moon nor the tide changes how a day is rated.');
     expect(sources).toHaveTextContent('A forecast, not a promise.');
     for (const link of within(sources).getAllByRole('link')) { expect(link).toHaveAttribute('target', '_blank'); expect(link).toHaveAttribute('rel', 'noopener noreferrer'); }
+  });
+});
+
+describe('the moon', () => {
+  // (The last quarter was on the 1st and the new moon is at 00:52 UT on the 9th: 7:52 in the
+  // evening of Tuesday the 8th in New Jersey, which is the day the page has to give it.)
+  test('the week\'s moon is said under the answer, with what a new or a full moon does to the tides where there is salt water', async () => {
+    renderAt();
+    await settled();
+    const line = document.querySelector('.page-intro .forecast-moon');
+    expect(line).toHaveTextContent('New moon on Tuesday. Tides run biggest in the days around it.');
+    expect(line.querySelector('svg.moon-icon')).not.toBeNull();
+    // Asked about fresh water alone, the tides are nobody's business.
+    fireEvent.click(screen.getByRole('button', { name: /Fresh water/ }));
+    expect(document.querySelector('.page-intro .forecast-moon')).toHaveTextContent(/^New moon on Tuesday\.$/);
+  });
+
+  test('the day of a phase has its moon drawn in the table\'s heading, and no other day does', async () => {
+    renderAt();
+    await settled();
+    const cells = [...document.querySelectorAll('.forecast-list-head .forecast-cell')];
+    expect(cells.map((cell) => `${cell.textContent}${cell.querySelector('.moon-icon') ? '*' : ''}`)).toEqual(['Thu3', 'Fri4', 'Sat5', 'Sun6', 'Mon7', 'Tue8*', 'Wed9']);
+  });
+
+  test('a week with no phase in it says what the moon is all week', async () => {
+    // From Wednesday the 9th the next phase is the first quarter, early on Thursday the 17th.
+    const later = localTime('2026-12-10', 6);
+    fetchForecast.mockImplementation((places) => Promise.resolve({ byPlace: new Map(places.map((place) => [place.id, makeForecast(WEEK, { start: '2026-12-10', sea: ['surf', 'ocean', 'bay'].includes(place.kind) })])), at: later, seaFailed: false }));
+    useAuth.mockReturnValue(makeBaseAuth());
+    render(<MemoryRouter initialEntries={['/forecast']}><Routes><Route path="/forecast/:placeId?" element={<Forecast clock={() => later} />} /></Routes></MemoryRouter>);
+    await settled();
+    expect(document.querySelector('.page-intro .forecast-moon')).toHaveTextContent(/^Waxing crescent moon all week\.$/);
+    expect(document.querySelectorAll('.forecast-list-head .moon-icon')).toHaveLength(0);
+  });
+
+  test('on a place\'s page every day has its moon, named in words on the day of a phase and for a screen reader on the others', async () => {
+    renderAt('/forecast/lake');
+    await screen.findByRole('heading', { level: 2, name: /Best day/ });
+    const days = within(screen.getByRole('region', { name: 'The week, day by day' })).getAllByRole('listitem');
+    expect(days).toHaveLength(7);
+    for (const day of days) expect(day.querySelector('.forecast-day-moon svg.moon-icon')).not.toBeNull();
+    expect(within(days[0]).getByRole('img', { name: 'Waning crescent moon' })).toBeInTheDocument();
+    expect(days[5].querySelector('.forecast-day-moon')).toHaveTextContent('New moon');
+    expect(days[5].querySelector('.forecast-day-moon')).toHaveClass('is-phase');
+    expect(within(days[6]).getByRole('img', { name: 'Waxing crescent moon' })).toBeInTheDocument();
+    // And the week's moon in a sentence over them: no tides in it for a lake.
+    expect(document.querySelector('.forecast-days .forecast-moon')).toHaveTextContent(/^New moon on Tuesday\.$/);
+  });
+});
+
+describe('the tides, on a salt-water place\'s page', () => {
+  const week = () => screen.getByRole('region', { name: 'The week, day by day' });
+  const tidesOf = () => within(week()).getAllByRole('listitem').map((day) => day.querySelector('.forecast-day-tides')?.textContent || '');
+
+  test('each day has its highs and lows on the place\'s own clock, from the nearest station, in one request', async () => {
+    renderAt('/forecast/hook');
+    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 2:30 AM · Low 8:42 AM · High 2:54 PM · Low 9:06 PM'));
+    expect(tidesOf()).toHaveLength(7);
+    expect(tidesOf().every((line) => /^Tides (High|Low) /.test(line))).toBe(true);
+    expect(tidesOf()[1]).toBe('Tides High 3:18 AM · Low 9:30 AM · High 3:42 PM · Low 9:54 PM');
+    expect(fetchTides).toHaveBeenCalledTimes(1);
+    // The nearest station, from midnight of the first day on show, New Jersey time.
+    expect(fetchTides.mock.calls[0][0]).toBe('8531680');
+    expect(new Date(fetchTides.mock.calls[0][1]).toISOString()).toBe('2026-12-03T05:00:00.000Z');
+  });
+
+  test('says which station it is reading and how far off, with the others near enough to be the right one', async () => {
+    renderAt('/forecast/hook');
+    const pick = await screen.findByRole('combobox', { name: 'Tides at' });
+    expect(pick).toHaveValue('8531680');
+    // Nearest first, each with how long after the first of them its tide turns; The Battery is 17
+    // miles up the harbor and still inside the 20; San Francisco is not on it.
+    expect(within(pick).getAllByRole('option').map((option) => option.textContent)).toEqual(['Sandy Hook, Fort Hancock · 1.7 mi · 30 min later', 'Atlantic Highlands · 3.4 mi · 20 min later', 'Keyport · 11.2 mi · first to turn', 'The Battery · 17.3 mi · 45 min later']);
+    expect(week()).toHaveTextContent('1.7 mi from the pin, the nearest station. NOAA\'s predictions; the list says how long after the first nearby each one\'s tide turns.');
+    expect(within(week()).getByRole('link', { name: /The full table/ })).toHaveAttribute('href', 'https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=8531680');
+  });
+
+  test('picking another station reads that one, and the device remembers it for the place', async () => {
+    fetchTides.mockImplementation(async (stationId, startMs) => tableFrom(startMs, { first: stationId === '8531545' ? 4 : 2.5 }));
+    const first = renderAt('/forecast/hook');
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Tides at' }), { target: { value: '8531545' } });
+    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 4:00 AM · Low 10:12 AM · High 4:24 PM · Low 10:36 PM'));
+    expect(fetchTides.mock.calls.map(([stationId]) => stationId)).toEqual(['8531680', '8531545']);
+    expect(within(week()).getByRole('link', { name: /The full table/ })).toHaveAttribute('href', 'https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=8531545');
+    expect(week()).toHaveTextContent('11.2 mi from the pin: the station you picked. NOAA\'s predictions.');
+    // The next visit starts on Keyport, and its table is still in hand.
+    first.unmount();
+    renderAt('/forecast/hook');
+    expect(await screen.findByRole('combobox', { name: 'Tides at' })).toHaveValue('8531545');
+    await waitFor(() => expect(tidesOf()[0]).toMatch(/^Tides High 4:00 AM/));
+    expect(fetchTides).toHaveBeenCalledTimes(2);
+    // Another place is not moved with it.
+    expect(JSON.parse(window.localStorage.getItem('fishyfriends:tide-stations'))).toEqual({ hook: '8531545' });
+  });
+
+  test('a bay is told its tide runs behind the ocean\'s', async () => {
+    renderAt('/forecast/bay');
+    expect(await screen.findByRole('combobox', { name: 'Tides at' })).toHaveValue('8531545');
+    expect(week()).toHaveTextContent('mi from the pin, the nearest station. A bay runs hours behind the ocean outside it: the list says by how much, so pick the one on your water. NOAA\'s predictions.');
+  });
+
+  test('a beach whose nearest station is on the bay side of the island reads the one on the ocean, and says it has passed the nearest over', async () => {
+    renderAt('/forecast/island', makeBaseAuth({ listFishingPlaces: jest.fn(async () => [...PLACES, ISLAND]) }));
+    const pick = await screen.findByRole('combobox', { name: 'Tides at' });
+    expect(within(pick).getAllByRole('option').map((option) => option.textContent)).toEqual(['Island Beach, Sedge Islands · 0.9 mi · 3 h 30 later', 'Barnegat Inlet, USCG Station · 2.9 mi · first to turn']);
+    expect(pick).toHaveValue('8533615');
+    await waitFor(() => expect(fetchTides).toHaveBeenCalledTimes(1));
+    expect(fetchTides.mock.calls[0][0]).toBe('8533615');
+    expect(week()).toHaveTextContent('2.9 mi from the pin. Not the nearest: Island Beach, Sedge Islands turns 3 h 30 after it, the mark of a bay behind the beach. Pick it if that is your water. NOAA\'s predictions.');
+    // The reader knows their water: the bay side it is, and stays.
+    fireEvent.change(pick, { target: { value: '8533535' } });
+    await waitFor(() => expect(fetchTides.mock.calls.map(([stationId]) => stationId)).toEqual(['8533615', '8533535']));
+    expect(week()).toHaveTextContent('0.9 mi from the pin: the station you picked. NOAA\'s predictions.');
+  });
+
+  test('the same sand asked about as a bay reads the nearest', async () => {
+    renderAt('/forecast/island', makeBaseAuth({ listFishingPlaces: jest.fn(async () => [...PLACES, { ...ISLAND, kind: 'bay' }]) }));
+    expect(await screen.findByRole('combobox', { name: 'Tides at' })).toHaveValue('8533535');
+    await waitFor(() => expect(fetchTides.mock.calls[0]?.[0]).toBe('8533535'));
+  });
+
+  test('one station near is named, not offered as a choice', async () => {
+    loadStations.mockResolvedValue(STATIONS.filter((station) => station.id === '8531680' || station.id === '9414290'));
+    renderAt('/forecast/hook');
+    await waitFor(() => expect(tidesOf()[0]).toMatch(/^Tides High/));
+    expect(screen.queryByRole('combobox', { name: 'Tides at' })).toBeNull();
+    expect(week()).toHaveTextContent('Tides atSandy Hook, Fort Hancock');
+    expect(week()).toHaveTextContent('1.7 mi from the pin. NOAA\'s predictions.');
+  });
+
+  test('a place with no station within twenty miles says so and asks NOAA nothing', async () => {
+    loadStations.mockResolvedValue(STATIONS.filter((station) => station.id === '9414290'));
+    renderAt('/forecast/hook');
+    expect(await screen.findByText('No tides for this place: NOAA has no tide station within 20 miles of its pin.')).toBeInTheDocument();
+    expect(fetchTides).not.toHaveBeenCalled();
+    expect(tidesOf().join('')).toBe('');
+  });
+
+  test('tables that can\'t be read say so beside the station, cost nothing else, and can be tried again', async () => {
+    fetchTides.mockRejectedValueOnce(new Error('Couldn\'t reach the tide tables. Check your connection and try again.'));
+    renderAt('/forecast/hook');
+    const alert = await within(await screen.findByRole('region', { name: 'The week, day by day' })).findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn\'t reach the tide tables. Check your connection and try again.');
+    // The week itself is all there.
+    expect(screen.getByRole('heading', { level: 2, name: 'Best day: Tomorrow' })).toBeInTheDocument();
+    expect(tidesOf().join('')).toBe('');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(tidesOf()[0]).toMatch(/^Tides High 2:30 AM/));
+    expect(within(week()).queryByRole('alert')).toBeNull();
+  });
+
+  test('a station list that can\'t be loaded says so, and can be tried again', async () => {
+    loadStations.mockRejectedValueOnce(new Error('chunk'));
+    renderAt('/forecast/hook');
+    const alert = await within(await screen.findByRole('region', { name: 'The week, day by day' })).findByRole('alert');
+    expect(alert).toHaveTextContent('The list of tide stations couldn\'t be loaded.');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(tidesOf()[0]).toMatch(/^Tides High/));
+  });
+
+  test('fresh water has no tides: a lake\'s page loads no stations and asks nothing', async () => {
+    renderAt('/forecast/lake');
+    await screen.findByRole('heading', { level: 2, name: /Best day/ });
+    expect(loadStations).not.toHaveBeenCalled();
+    expect(fetchTides).not.toHaveBeenCalled();
+    expect(week()).not.toHaveTextContent(/Tides/);
+  });
+
+  test('the list asks NOAA nothing at all', async () => {
+    renderAt();
+    await settled();
+    expect(loadStations).not.toHaveBeenCalled();
+    expect(fetchTides).not.toHaveBeenCalled();
+  });
+
+  test('the moon\'s sentence on a salt-water place says what it does to the tides', async () => {
+    renderAt('/forecast/hook');
+    await waitFor(() => expect(tidesOf()[0]).toMatch(/^Tides High/));
+    expect(document.querySelector('.forecast-days .forecast-moon')).toHaveTextContent('New moon on Tuesday. Tides run biggest in the days around it.');
   });
 });

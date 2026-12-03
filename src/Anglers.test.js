@@ -216,6 +216,23 @@ describe('spot caught', () => {
     expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  test('a best logged with its weather wears that too, with a spot or without one', async () => {
+    const weather = { id: 'w1', user_id: 'kev', day: '2026-01-11', hour: 9, tempF: 38.2, highF: 41, lowF: 30, windMph: 12, gustMph: 20, windDir: 315, cloudPct: 100, code: 3, rainIn: 0, pressureHpa: 1021.4, pressureChange: 1.6 };
+    const roster = spotted();
+    roster[1].personalBests[0] = { ...roster[1].personalBests[0], weather };
+    roster[1].personalBests[1] = { ...roster[1].personalBests[1], weather: { ...weather, id: 'w2' } };
+    useAuth.mockReturnValue(makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(roster) }));
+    renderAnglers();
+    await openCard('Kevin');
+    const weatherOn = (species) => bestOf(species).querySelector('.catch-weather');
+    expect(weatherOn('Steelhead')).toHaveTextContent(/^38°F · Overcast$/);
+    expect(labelOn('Steelhead')).toHaveTextContent(/^Spot caught$/);
+    expect(weatherOn('Walleye')).toHaveTextContent(/^38°F · Overcast$/);
+    expect(labelOn('Walleye')).toBeNull();
+    await userEvent.click(weatherOn('Walleye'));
+    expect(screen.getByRole('dialog', { name: "Weather: Kevin's Walleye" })).toBeInTheDocument();
+  });
+
   test('keeping my spot private marks each of my bests from that place', async () => {
     const setCatchSpotPrivate = jest.fn(async (spot, isPrivate) => ({ error: null, change: { userId: 'user-1', lat: spot.lat, lng: spot.lng, isPrivate } }));
     useAuth.mockReturnValue(makeBaseAuth({ listAnglers: jest.fn().mockResolvedValue(spotted()), setCatchSpotPrivate }));

@@ -5,6 +5,7 @@ import Photo from './Photo';
 import LikeButton from './LikeButton';
 import PostMenu from './PostMenu';
 import SpotCaught from './SpotCaught';
+import CatchWeather from './CatchWeather';
 import TournamentEntryComments from './TournamentEntryComments';
 import speciesIcon from '../utils/speciesOptions';
 
@@ -12,6 +13,7 @@ function TournamentEntryRow({ entry, place, unit, tournamentId, currentUserId, o
   const [open, setOpen] = useState(Boolean(highlighted));
   const [imageOpen, setImageOpen] = useState(false);
   const spot = entry.spot ? <SpotCaught spot={entry.spot} title={`${entry.angler_name}'s ${entry.species}`} onChange={onSpotChange} /> : null;
+  const weather = entry.weather ? <CatchWeather weather={entry.weather} title={`${entry.angler_name}'s ${entry.species}`} /> : null;
   const ref = useRef(null);
 
   useEffect(() => {
@@ -38,7 +40,7 @@ function TournamentEntryRow({ entry, place, unit, tournamentId, currentUserId, o
         <span className="eyebrow">CATCH PROOF</span>
         <h3>{entry.angler_name}'s entry</h3>
         <p>{entry.size} {unit === 'lb' ? 'lbs' : 'inches'} of {entry.species}{entry.caught_at ? `, logged ${entry.caught_at}` : ''}.</p>
-        {spot}
+        {(spot || weather) && <div className="catch-extras">{spot}{weather}</div>}
         <LikeButton targetType="tournament_entry" targetId={entry.id} ownerId={entry.user_id} />
         <TournamentEntryComments entryId={entry.id} ownerId={entry.user_id} defaultOpen={highlighted} highlightCommentId={highlighted ? highlightCommentId : null} />
       </div>
