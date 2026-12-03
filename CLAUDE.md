@@ -147,6 +147,7 @@ Each larger feature has a write-up in `guides/` with the owner's own requests, t
 | Feature | Guide | Main files |
 |---|---|---|
 | Security model (policies, grants, storage, passwords, passkeys, backups, limits, CSP) | `guides/security.md` | `supabase/migrations/`, `supabase/security/`, `supabase/run-migrations.mjs` |
+| User flows (every goal a visitor, a member or the admin has, as a use case: where it starts, the steps, what else leads there) | `guides/user-flows.md` | `utils/navSections.js`, `components/Navbar.js`, `utils/homeAgenda.js`, `components/NotificationBell.js`, `components/LogCatchModal.js` |
 | Spot caught (a photo's location on a catch) | `guides/spot-caught.md` | `components/LogCatchModal.js`, `components/SpotCaught.js`, `utils/catchSpots.js` |
 | Catch weather (the weather where a photo was taken) | `guides/catch-weather.md` | `utils/catchWeather.js`, `components/CatchWeather.js` |
 | River gauges (`/gauges`) | `guides/river-gauges.md` | `RiverGauges.js`, `utils/riverGauges.js`, `utils/riverRead.js` |
@@ -154,7 +155,7 @@ Each larger feature has a write-up in `guides/` with the owner's own requests, t
 | Year of Fish (`/year-of-fish`) | `guides/year-of-fish.md` | `YearOfFish.js`, `utils/yearReview.js`, `utils/reviewSeason.js` |
 | Cast & Catch, the fishing game (`/fishing-game`) | `guides/fishing-game.md` | `FishingGame.js`, `components/game/`, `utils/game*.js` |
 
-When you add or change a feature this much, update its guide (or add one and a row here) in the same commit.
+When you add or change a feature this much, update its guide (or add one and a row here) in the same commit. And when a change moves a page, a button or a section, or adds a way into something, read `guides/user-flows.md` first and change the use case it touches in the same commit.
 
 **About "the session scratchpad's" browser checks.** The guides often say to run a script such as `spots/drive.mjs` or `forecast/drive.mjs` from "the session scratchpad". Those were Playwright scripts written inside one Claude session and **never committed**, so a fresh clone doesn't have them. Treat each mention as a description of what was checked, and when you need that check, write your own the same way: `npm run build` with fake `REACT_APP_SUPABASE_*` values, serve `build/` under `https://www.fishyfriends.club` with Playwright's `context.route`, answer the Supabase project's `/rest/v1`, `/auth/v1` and `/storage/v1` requests from tables kept in memory (so nobody's real account or data is touched), and drive the real pages. Chromium and Playwright are preinstalled in Claude Code's cloud sessions. Keep such scripts out of the repo unless asked.
 
