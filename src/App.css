@@ -132,7 +132,8 @@ button { cursor: pointer; }
 /* Deleting a catch that counts in other places too: the places, then the two answers. */
 .fish-removal-places { display: grid; gap: 8px; list-style: none; margin: 14px 0 6px; padding: 0; }
 .fish-removal-places li { border: 1px solid var(--line); font-weight: 700; padding: 10px 12px; }
-.catch-modal.fish-removal .form-actions { flex-wrap: wrap; }
+.catch-modal.fish-removal .form-actions { flex-wrap: wrap; margin-top: 18px; }
+.catch-modal.fish-removal .form-actions .button { flex: 1 1 200px; justify-content: center; }
 .profile-pill { align-items: center; display: flex; font-size: 12px; font-weight: 700; gap: 8px; }
 .avatar { align-items: center; background: var(--mint); border-radius: 50%; color: var(--deep); display: inline-flex; font-size: 11px; font-weight: 900; height: 29px; justify-content: center; width: 29px; }
 .avatar img { border-radius: inherit; height: 100%; object-fit: cover; width: 100%; }
@@ -1315,7 +1316,7 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
      short: the photo beside the name, not over it. */
   .profile-layout .profile-card { align-items: center; column-gap: 18px; display: grid; grid-row: auto; grid-template-columns: auto minmax(0, 1fr); padding: 24px; }
   .profile-card .avatar-large { font-size: 34px; grid-column: 1; grid-row: 1 / 4; height: 84px; margin-bottom: 0; width: 84px; }
-  .profile-card h2 { grid-column: 2; grid-row: 1; }
+  .profile-card h2 { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
   .profile-card > p:not(.preview-note) { grid-column: 2; grid-row: 2; }
   .profile-card .profile-tag { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 10px; }
   .profile-card .avatar-upload { align-items: center; display: flex; grid-column: 1 / -1; grid-row: 4; margin: 8px 0 0; min-height: 44px; }
@@ -1463,7 +1464,9 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
 .angler-card { background-color: var(--cream); background-image: var(--tex-halftone-faint); background-size: 7px 7px; border: 2px solid var(--line); box-shadow: var(--sticker-shadow); padding: 22px; position: relative; }
 .angler-card.is-you { border-color: var(--mint); }
 .angler-card-head { align-items: center; background: transparent; border: 0; color: inherit; cursor: pointer; display: flex; font: inherit; gap: 14px; padding: 0; position: relative; text-align: left; width: 100%; }
-.angler-card-head strong { display: block; font-size: 16px; }
+.angler-card-head strong { display: block; font-size: 16px; overflow-wrap: anywhere; }
+/* On a small phone the photo gives way to the name beside it. */
+@media (max-width: 400px) { .angler-card-head .avatar-large { font-size: 26px; height: 64px; width: 64px; } }
 .angler-card-head > div { flex: 1; min-width: 0; }
 .angler-card-head .status-badge { position: absolute; right: 22px; top: -4px; }
 .angler-best-count { color: var(--muted); flex-shrink: 0; font-family: var(--font-head); font-size: 11px; font-weight: 700; letter-spacing: .04em; }

@@ -402,7 +402,7 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
 
   return <>
     {back}
-    <div className="page-intro gauge-intro forecast-intro" data-tour="forecast-intro">
+    <div className="page-intro gauge-intro forecast-intro">
       <div>
         <span className="eyebrow">{kind.label.toUpperCase()} · THE WEEK AHEAD</span>
         <h1 ref={headingRef} tabIndex={-1}>{place.name}</h1>
@@ -627,7 +627,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
   const leadMoon = (moons.find((entry) => entry.moon?.key) || moons[0])?.moon;
 
   return <main className="content-shell gauges-page forecast-page">
-    <div className="page-intro">
+    <div className="page-intro" data-tour="forecast-intro">
       <div>
         <span className="eyebrow">THE WEEK AHEAD</span>
         <h1>When to fish</h1>

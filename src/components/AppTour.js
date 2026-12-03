@@ -165,7 +165,8 @@ export default function AppTour() {
     // Re-measure after the smooth scroll (and, when we just navigated, the new page mounting)
     // settles, then keep up with scroll/resize.
     measure();
-    const timers = [80, 250, 450].map((delay) => setTimeout(measure, delay));
+    // (The later looks are for a page whose code is fetched when it is first opened: the forecast.)
+    const timers = [80, 250, 450, 900, 1600].map((delay) => setTimeout(measure, delay));
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', measure, true);
     return () => {
