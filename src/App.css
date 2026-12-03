@@ -844,11 +844,6 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .tournament-danger-zone { margin-top: 24px; text-align: right; }
 .profile-layout { display: grid; gap: 18px; grid-template-columns: 280px 1fr; }
 .home-agenda-list { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
-.install-hint { margin-top: 34px; }
-.install-hint p { margin: 0 0 12px; }
-.install-steps { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
-.install-share-glyph { color: var(--mint); margin: 0 2px; vertical-align: -3px; }
-.install-hint .install-hint-hide { margin-top: 16px; min-height: 44px; width: auto; }
 .home-agenda-item { align-items: center; background: rgba(3,8,11,.35); border: 1px solid var(--line); color: var(--ink); cursor: pointer; display: grid; font: inherit; gap: 3px 14px; grid-template-columns: 1fr auto; padding: 14px 16px; text-align: left; transition: border-color .15s ease-out; width: 100%; }
 .home-agenda-item:hover, .home-agenda-item:focus-visible { border-color: var(--mint); }
 .home-agenda-item strong { font-size: 14px; grid-column: 1; }
