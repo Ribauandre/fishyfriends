@@ -335,7 +335,7 @@ function fallen(hours, until, span) {
   return Math.round(total * 100) / 100;
 }
 
-// One day at one place: `{ day, level, when, why, then, facts, marked, unsaid, early, over, am, pm, all }`.
+// One day at one place: `{ day, level, when, why, then, facts, marked, unsaid, early, over, am, pm, all, light }`.
 // `when` is 'all day', 'morning' or 'afternoon' — the half the level is for; `then` is the
 // other half when it is worse ({ when, level, why }). `over` is a today with no daylight
 // left to fish.
@@ -354,7 +354,8 @@ export function readDay(kindKey, forecast, index, { now = 0, first = index } = {
   };
   const am = half(light.filter((hour) => hour.t < middle), opens, middle);
   const pm = half(light.filter((hour) => hour.t >= middle), middle, closes);
-  const base = { day: span.day, early: index - first >= SURE_DAYS, am, pm };
+  // (`light` is the fishing day's own stretch, which the place's page shades its tide curve by.)
+  const base = { day: span.day, early: index - first >= SURE_DAYS, am, pm, light: { from: opens, to: closes } };
   if (!am && !pm) return { ...base, level: null, over: true, when: '', why: [], then: null, facts: [], marked: [], unsaid: [], strain: Infinity };
   if (am && pm && am.level === pm.level) {
     // The same all day: said once, with the whole day's numbers.

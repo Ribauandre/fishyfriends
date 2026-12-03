@@ -160,11 +160,14 @@ const gmtDay = (ms) => { const date = new Date(ms); return `${date.getUTCFullYea
 
 // A station's highs and lows from `startMs` for `days` days: [{ t, high, feet }], in order.
 // `t` is an instant (the tables are asked for in GMT and the page puts them on the place's
-// own clock); `feet` is above the station's mean lower low water.
+// own clock); `feet` is above the station's mean lower low water. The answer starts a GMT
+// day early and runs a day over, so the first and last days' curves have the tide either
+// side of them to run from (`tideAt` draws between two turns, and a day's first water
+// comes from the last turn before midnight).
 export async function fetchTides(stationId, startMs, { days = 9, fetchImpl, timeout = 25000 } = {}) {
   const station = String(stationId || '');
   if (!/^[A-Za-z0-9]{4,12}$/.test(station) || !Number.isFinite(startMs)) return [];
-  const url = `${TIDES_API}?product=predictions&begin_date=${gmtDay(startMs)}&range=${days * 24}&datum=MLLW&station=${station}&time_zone=gmt&units=english&interval=hilo&format=json`;
+  const url = `${TIDES_API}?product=predictions&begin_date=${gmtDay(startMs - 24 * HOUR)}&range=${(days + 2) * 24}&datum=MLLW&station=${station}&time_zone=gmt&units=english&interval=hilo&format=json`;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
   let response;
@@ -200,3 +203,43 @@ export const tidesText = (tides, offsetSeconds = 0) => (tides || []).map((tide) 
 
 // The first instant of a calendar day ('YYYY-MM-DD') at a place.
 export const dayStart = (day, offsetSeconds = 0) => { const [year, month, date] = String(day).split('-').map(Number); return Date.UTC(year, month - 1, date) - offsetSeconds * 1000; };
+
+// --- The curve between the turns ----------------------------------------------------------
+// NOAA's tables give the turns: each high and low, when and how high. Between two of them the
+// water is drawn the way the tide tables' own instructions work out a height between the
+// turns (NOAA's "Table 3"): a half cosine from one to the next, slack at each turn and
+// running hardest halfway. It is a drawing between the published turns, not a second
+// prediction, and it is the shape the rule of twelfths counts out by hand.
+
+// The height of the water at instant `t`, in feet, or null outside the turns in hand.
+export function tideAt(tides, t) {
+  const list = tides || [];
+  for (let index = 1; index < list.length; index += 1) {
+    const from = list[index - 1];
+    const to = list[index];
+    if (t < from.t || t > to.t) continue;
+    const share = to.t === from.t ? 0 : (t - from.t) / (to.t - from.t);
+    return from.feet + (to.feet - from.feet) * (1 - Math.cos(Math.PI * share)) / 2;
+  }
+  return null;
+}
+// Is the water rising or falling at `t`: 'rising', 'falling', or '' outside the turns.
+export function tideHeading(tides, t) {
+  const list = tides || [];
+  const next = list.find((tide) => tide.t > t);
+  const index = next ? list.indexOf(next) : -1;
+  if (index < 1) return '';
+  return next.high ? 'rising' : 'falling';
+}
+// The lowest and highest water of a stretch of turns, for drawing a week of days on one scale
+// (so a big tide at the full moon looks bigger than a small one at the quarter).
+export function tideSpan(tides) {
+  const heights = (tides || []).map((tide) => tide.feet).filter(Number.isFinite);
+  if (!heights.length) return null;
+  return { low: Math.min(...heights), high: Math.max(...heights) };
+}
+// "4.6 ft", "-0.3 ft": to the tenth, as NOAA's own tables print them.
+export const feetText = (feet) => `${(Math.round(feet * 10) / 10).toFixed(1).replace(/^-0\.0$/, '0.0')} ft`;
+// "High 6:42 AM 4.6 ft", and a day's worth strung together.
+export const tideHeightText = (tide, offsetSeconds = 0) => `${tideText(tide, offsetSeconds)} ${feetText(tide.feet)}`;
+export const tideHeightsText = (tides, offsetSeconds = 0) => (tides || []).map((tide) => tideHeightText(tide, offsetSeconds)).join(' · ');
