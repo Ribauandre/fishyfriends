@@ -726,10 +726,18 @@ describe('the tides, on a salt-water place\'s page', () => {
 
   test('each day has its highs and lows on the place\'s own clock, from the nearest station, in one request', async () => {
     renderAt('/forecast/hook');
-    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 2:30 AM · Low 8:42 AM · High 2:54 PM · Low 9:06 PM'));
+    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 2:30 AM 4.6 ft · Low 8:42 AM 0.3 ft · High 2:54 PM 4.6 ft · Low 9:06 PM 0.3 ft'));
     expect(tidesOf()).toHaveLength(7);
     expect(tidesOf().every((line) => /^Tides (High|Low) /.test(line))).toBe(true);
-    expect(tidesOf()[1]).toBe('Tides High 3:18 AM · Low 9:30 AM · High 3:42 PM · Low 9:54 PM');
+    expect(tidesOf()[1]).toBe('Tides High 3:18 AM 4.6 ft · Low 9:30 AM 0.3 ft · High 3:42 PM 4.6 ft · Low 9:54 PM 0.3 ft');
+    // Each day drawn, its turns marked, its night shaded, the key said once over the week.
+    const days = within(week()).getAllByRole('listitem');
+    expect(days.every((day) => day.querySelector('.tide-curve svg[aria-hidden="true"] .tide-curve-line'))).toBe(true);
+    expect(days[0].querySelectorAll('.tide-curve-turn')).toHaveLength(4);
+    expect(days[0].querySelectorAll('.tide-curve-turn.is-high')).toHaveLength(2);
+    expect(days[0].querySelectorAll('.tide-curve-running').length).toBeGreaterThanOrEqual(4);
+    expect(days[0].querySelectorAll('.tide-curve-night')).toHaveLength(2);
+    expect(within(week()).getAllByText(/bright where the water runs hardest/)).toHaveLength(1);
     expect(fetchTides).toHaveBeenCalledTimes(1);
     // The nearest station, from midnight of the first day on show, New Jersey time.
     expect(fetchTides.mock.calls[0][0]).toBe('8531680');
@@ -751,7 +759,7 @@ describe('the tides, on a salt-water place\'s page', () => {
     fetchTides.mockImplementation(async (stationId, startMs) => tableFrom(startMs, { first: stationId === '8531545' ? 4 : 2.5 }));
     const first = renderAt('/forecast/hook');
     fireEvent.change(await screen.findByRole('combobox', { name: 'Tides at' }), { target: { value: '8531545' } });
-    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 4:00 AM · Low 10:12 AM · High 4:24 PM · Low 10:36 PM'));
+    await waitFor(() => expect(tidesOf()[0]).toBe('Tides High 4:00 AM 4.6 ft · Low 10:12 AM 0.3 ft · High 4:24 PM 4.6 ft · Low 10:36 PM 0.3 ft'));
     expect(fetchTides.mock.calls.map(([stationId]) => stationId)).toEqual(['8531680', '8531545']);
     expect(within(week()).getByRole('link', { name: /The full table/ })).toHaveAttribute('href', 'https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=8531545');
     expect(week()).toHaveTextContent('11.2 mi from the pin: the station you picked. NOAA\'s predictions.');

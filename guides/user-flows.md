@@ -132,7 +132,7 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 24. Pick a day to fish this week
 - **Starts:** Water (Forecast is its first page): the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's line about your home water: the weather right now, opening this list; or, when your home water is one of the club's places, today's verdict there ("Good all day: light wind and dry"), opening that place.
-- **Steps:** filter salt or fresh → tap a place → its best day, each day's wind, waves, rain and air, and for salt water the tides at a station near it (which one can be changed).
+- **Steps:** filter salt or fresh → tap a place → its best day, each day's wind, waves, rain and air, and for salt water the tides at a station near it (which one can be changed): their times and heights, and the day drawn as a curve to touch for the water at any moment.
 - **The club's list:** "Add a place" → name, kind of water, a tap on the map or a town search; whoever added one, or the admin, can remove it.
 - **Two lists of waters, tied where they meet:** a river can be on this list and on the gauges' list. Paired (when it is added, or afterwards by whoever added it or the admin: "The gauge on this river"), its forecast page says what its gauge reads now and opens that gauge, and the gauge's page says which day to go and opens the forecast. An unpaired river's page still points at the gauges list.
 
