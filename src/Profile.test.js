@@ -472,12 +472,9 @@ describe('your personal bests and species checklist', () => {
     expect(within(section).getByText(/38 in/)).toBeInTheDocument();
   });
 
-  test('Log a personal best opens the one Log a catch form with Personal best ticked', async () => {
+  test('personal bests have no log button of their own: the header\'s Log a catch is the one', async () => {
     renderProfile();
-    await userEvent.click(screen.getByRole('button', { name: /log a personal best/i }));
-    const form = screen.getByRole('dialog', { name: /log a catch/i });
-    expect(within(form).getByRole('checkbox', { name: /personal best/i })).toBeChecked();
-    expect(within(form).getByRole('checkbox', { name: /fish year/i })).not.toBeChecked();
+    expect(screen.queryByRole('button', { name: /log a personal best|log a catch/i })).not.toBeInTheDocument();
   });
 
   test('the species checklist is collapsed by default, showing only a caught-count summary', async () => {

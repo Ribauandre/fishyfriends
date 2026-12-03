@@ -195,8 +195,10 @@ describe('undo, on the screen that says where it went', () => {
 
   test('when that replaced best is all that was written there is nothing to undo, and no button', async () => {
     useAuth.mockReturnValue(makeAuth({ ...deleters(), uploadPersonalBest: jest.fn().mockResolvedValue({ error: null, bestEntry: { id: 'pb-1' }, replaced: true }) }));
-    renderModal({ preset: { personalBest: true } });
+    renderModal();
     await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /fish year 2026/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
     await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
     const done = await screen.findByRole('dialog', { name: /catch logged/i });
     expect(within(done).queryByRole('button', { name: 'Undo' })).toBeNull();
@@ -256,9 +258,9 @@ test('when one place fails, the rest stay logged and a retry only sends what fai
 test('a tournament measured in pounds asks for the weight before sending anything', async () => {
   const auth = makeAuth({ listTournaments: jest.fn().mockResolvedValue([{ ...derby, unit: 'lb' }]) });
   useAuth.mockReturnValue(auth);
-  renderModal({ preset: { tournamentId: 't1' } });
+  renderModal();
   await fillCatch();
-  expect(await screen.findByRole('checkbox', { name: /fluke derby/i })).toBeChecked();
+  await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
   await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
   expect(screen.getByText(/measured in pounds — add the weight/i)).toBeInTheDocument();
   expect(auth.submitTournamentEntry).not.toHaveBeenCalled();
@@ -266,8 +268,9 @@ test('a tournament measured in pounds asks for the weight before sending anythin
 
 test('ticking personal best says which best it replaces', async () => {
   useAuth.mockReturnValue(makeAuth({ personalBests: [{ id: 'pb-0', species: 'Carp', size_label: '19 in' }] }));
-  renderModal({ preset: { personalBest: true } });
+  renderModal();
   await fillCatch();
+  await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
   expect(screen.getByText('Replaces your Carp best (19 in)')).toBeInTheDocument();
 });
 

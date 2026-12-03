@@ -11,7 +11,6 @@ import PasswordSection from './components/PasswordSection';
 import PasskeySection from './components/PasskeySection';
 import AnglerBestItem from './components/AnglerBestItem';
 import SpeciesChecklist from './components/SpeciesChecklist';
-import LogCatchModal from './components/LogCatchModal';
 import { FISH_YEAR } from './constants';
 import { OUT_ARROW } from './utils/glyphs';
 import { placeForHomeWater } from './utils/homeWater';
@@ -194,7 +193,6 @@ function YouPage() {
   const [avatarUrl, setAvatarUrl] = useState(profile.avatar_url);
   const [uploading, setUploading] = useState(false);
   const [myFishYear, setMyFishYear] = useState([]);
-  const [loggingBest, setLoggingBest] = useState(false);
   const { hash } = useLocation();
   const [searchParams] = useSearchParams();
   const highlightBestId = searchParams.get('best');
@@ -259,7 +257,6 @@ function YouPage() {
       <section className="table-card my-bests" id="personal-bests">
         <div className="section-heading">
           <div><span className="eyebrow">YOUR BESTS</span><h2>Personal bests</h2></div>
-          <button className="button button-primary" type="button" onClick={() => setLoggingBest(true)}>Log a personal best <span>＋</span></button>
         </div>
         {personalBests.length === 0
           ? <div className="empty-state"><FishIllustration species="flounder" className="empty-state-sticker" /><p className="month-empty">No personal bests yet. Your biggest of each species goes here.</p></div>
@@ -267,7 +264,6 @@ function YouPage() {
       </section>
     </section>
     <SpeciesChecklist id="fish-bingo" personalBests={personalBests} fishYearCatches={myFishYear} defaultOpen={hash === '#fish-bingo'} />
-    {loggingBest && <LogCatchModal preset={{ personalBest: true }} onClose={() => setLoggingBest(false)} />}
     {removal.dialog}
   </main>;
 }

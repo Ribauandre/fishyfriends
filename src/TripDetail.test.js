@@ -5,11 +5,14 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import TripDetail from './TripDetail';
 import { useAuth } from './context/AuthContext';
 import { announceCatches } from './utils/catchEvents';
+import Navbar from './components/Navbar';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
+// The header is rendered above the page, as in the app: its Log a catch is the only one.
 function renderDetail() {
   return render(<MemoryRouter initialEntries={['/trips/trip-1']}>
+    <Navbar />
     <Routes>
       <Route path="/trips/:tripId" element={<TripDetail />} />
       <Route path="/trips" element={<div>All trips page</div>} />
@@ -30,6 +33,11 @@ const sam = att('a3', 'sam', 'Sam', 3);
 function makeBaseAuth(overrides = {}) {
   return {
     user: { id: 'kevin' },
+    isMember: true,
+    profile: { display_name: 'Me', avatar_url: '' },
+    listNotifications: jest.fn().mockResolvedValue([]),
+    markNotificationRead: jest.fn(),
+    markAllNotificationsRead: jest.fn(),
     customSpecies: [],
     getTrip: jest.fn().mockResolvedValue(baseTrip),
     updateTrip: jest.fn(),
@@ -494,7 +502,7 @@ describe('trip catches', () => {
     expect(screen.queryByRole('button', { name: /log a fish/i })).not.toBeInTheDocument();
   });
 
-  test('someone on a trip that has started can log a fish', async () => {
+  test('someone on a trip that has started logs a fish to it with the header\'s Log a catch', async () => {
     const logTripCatch = jest.fn().mockResolvedValue({ error: null, tripCatch: { id: 'c1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 22, created_at: '2026-10-10T10:00:00Z' } });
     useAuth.mockReturnValue(makeBaseAuth({
       getTrip: jest.fn().mockResolvedValue(started), logTripCatch,
@@ -502,10 +510,11 @@ describe('trip catches', () => {
       listTrips: jest.fn().mockResolvedValue([{ ...started, attendees: [andre, kevin] }]),
     }));
     renderDetail();
-    await userEvent.click(await screen.findByRole('button', { name: /log a fish/i }));
-    // The one catch form, opened with this trip ticked and nothing else.
-    expect(await screen.findByRole('checkbox', { name: /montauk run/i })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: /fish year/i })).not.toBeChecked();
+    await screen.findByText('Nothing logged yet.');
+    expect(screen.queryByRole('button', { name: /log a fish/i })).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /fish year/i }));
     await userEvent.type(screen.getByRole('combobox'), 'Bluefish');
     await userEvent.click(screen.getByRole('option', { name: 'Bluefish' }));
     await userEvent.type(screen.getByLabelText(/length/i), '22');
@@ -524,7 +533,10 @@ describe('trip catches', () => {
       listTrips: jest.fn().mockResolvedValue([{ ...started, attendees: [andre, kevin] }]),
     }));
     renderDetail();
-    await userEvent.click(await screen.findByRole('button', { name: /log a fish/i }));
+    await screen.findByText('Nothing logged yet.');
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /fish year/i }));
     await userEvent.type(screen.getByRole('combobox'), 'Bluefish');
     await userEvent.click(screen.getByRole('option', { name: 'Bluefish' }));
     await userEvent.click(screen.getByRole('button', { name: /make it official/i }));

@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import TournamentDetail from './TournamentDetail';
 import { useAuth } from './context/AuthContext';
 import { announceCatches } from './utils/catchEvents';
+import Navbar from './components/Navbar';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -13,8 +14,10 @@ function LocationProbe() {
   return <div data-testid="location">{location.pathname}</div>;
 }
 
+// The header is rendered above the page, as in the app: its Log a catch is the only one.
 function renderDetail(route = '/tournaments/t-1') {
   return render(<MemoryRouter initialEntries={[route]}>
+    <Navbar />
     <Routes>
       <Route path="/tournaments/:tournamentId" element={<><TournamentDetail /><LocationProbe /></>} />
       <Route path="/tournaments" element={<LocationProbe />} />
@@ -27,6 +30,11 @@ const baseTournament = { id: 't-1', name: 'Fall Fluke Classic', rules: 'Biggest 
 function makeBaseAuth(overrides = {}) {
   return {
     user: { id: 'user-1' },
+    isMember: true,
+    profile: { display_name: 'Me', avatar_url: '' },
+    listNotifications: jest.fn().mockResolvedValue([]),
+    markNotificationRead: jest.fn(),
+    markAllNotificationsRead: jest.fn(),
     customSpecies: [],
     personalBests: [],
     listTournaments: jest.fn().mockResolvedValue([baseTournament]),
@@ -76,15 +84,16 @@ test('lists entries ranked by size, biggest first', async () => {
   expect(rows[1]).toHaveTextContent('Kevin');
 });
 
-test('logging an entry calls submitTournamentEntry and adds it to the board', async () => {
+test('an entry logged with the header\'s Log a catch goes to submitTournamentEntry and onto the board', async () => {
   const submitTournamentEntry = jest.fn().mockResolvedValue({ error: null, entry: { id: 'e-new', tournament_id: 't-1', user_id: 'user-1', angler_name: 'Me', species: 'Carp', size: 12, caught_at: '2026-03-15', photo_url: '' } });
   useAuth.mockReturnValue(makeBaseAuth({ submitTournamentEntry }));
   renderDetail();
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Fall Fluke Classic' })).toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log an entry/i }));
-  // The one catch form, opened with this tournament ticked and nothing else.
-  expect(await screen.findByRole('checkbox', { name: /fall fluke classic/i })).toBeChecked();
-  expect(screen.getByRole('checkbox', { name: /fish year/i })).not.toBeChecked();
+  // No button of its own: the header's Log a catch, with the running tournament ticked.
+  expect(screen.queryByRole('button', { name: /log an entry/i })).not.toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' }));
+  await userEvent.click(await screen.findByRole('checkbox', { name: /fall fluke classic/i }));
+  await userEvent.click(screen.getByRole('checkbox', { name: /fish year/i }));
 
   await userEvent.type(screen.getByRole('combobox'), 'Carp');
   await userEvent.click(screen.getByRole('option', { name: 'Carp' }));
@@ -100,8 +109,9 @@ test('shows the server error message and keeps the modal open when logging fails
   useAuth.mockReturnValue(makeBaseAuth({ submitTournamentEntry }));
   renderDetail();
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Fall Fluke Classic' })).toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log an entry/i }));
-  await screen.findByRole('checkbox', { name: /fall fluke classic/i });
+  await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' }));
+  await userEvent.click(await screen.findByRole('checkbox', { name: /fall fluke classic/i }));
+  await userEvent.click(screen.getByRole('checkbox', { name: /fish year/i }));
   await userEvent.type(screen.getByRole('combobox'), 'Carp');
   await userEvent.type(screen.getByLabelText(/length/i), '12');
   await userEvent.click(screen.getByRole('button', { name: /make it official/i }));

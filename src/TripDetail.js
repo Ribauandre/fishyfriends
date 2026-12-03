@@ -341,7 +341,7 @@ export default function TripDetail() {
 
     {isMember && <TripPackingList tripId={trip.id} isCreator={isCreator} onTally={setPacking} />}
 
-    <TripCatches trip={trip} canLog={Boolean(myAttendance)} isCreator={isCreator} onTally={setCatchCount} />
+    <TripCatches trip={trip} isCreator={isCreator} onTally={setCatchCount} />
 
     {isCreator && <p className="tournament-danger-zone"><button type="button" className="button button-danger" onClick={() => setConfirmingDelete(true)}>Delete this trip</button></p>}
 

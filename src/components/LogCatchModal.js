@@ -14,10 +14,9 @@ import { announceCatches } from '../utils/catchEvents';
 
 // The one form for logging a fish. It asks where the catch counts — Fish Year, a personal
 // best, a tournament running that day, a trip you're on — and writes it to each, so one fish
-// is entered once. `preset` ticks a place to start with (the page it was opened from); once
-// saved, what was written is announced (utils/catchEvents.js), so whatever page is under the
-// form can show it without a refetch — whether its own button opened the form or the header's.
-// `preset.date` starts the date inside a tournament's or trip's window when today isn't.
+// is entered once. It opens from the header's Log a catch (and Home's to-do line for a
+// missing month) with Fish Year ticked; once saved, what was written is announced
+// (utils/catchEvents.js), so whatever page is under the form can show it without a refetch.
 //
 // A photo that says where it was taken (a phone's photos mostly do) offers that as the
 // catch's "spot caught": read here, in the browser, and shown on a map before anything is
@@ -40,17 +39,17 @@ import { announceCatches } from '../utils/catchEvents';
 // back to the form as it was filled in (and announces what it took back, the same way). One
 // thing can't be undone — a personal best that replaced an older one, whose photo is already
 // gone — and Undo says so and leaves it.
-export default function LogCatchModal({ preset = {}, onClose }) {
+export default function LogCatchModal({ onClose }) {
   const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
-  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), spotRough: recallSpotRough(), weatherOff: false }));
+  const [form, setForm] = useState(() => ({ species: '', date: localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), spotRough: recallSpotRough(), weatherOff: false }));
   const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
   const [tournaments, setTournaments] = useState([]);
   const [trips, setTrips] = useState([]);
   const [picks, setPicks] = useState(() => ({
-    fishYear: preset.fishYear ?? !(preset.personalBest || preset.tournamentId || preset.tripId),
-    personalBest: Boolean(preset.personalBest),
-    tournamentIds: preset.tournamentId ? [preset.tournamentId] : [],
-    tripIds: preset.tripId ? [preset.tripId] : [],
+    fishYear: true,
+    personalBest: false,
+    tournamentIds: [],
+    tripIds: [],
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

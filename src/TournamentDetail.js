@@ -1,11 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
-import LogCatchModal from './components/LogCatchModal';
 import { useFishRemoval } from './components/FishRemoval';
 import { catchAt, useCatchEvents } from './utils/catchEvents';
-import { localToday } from './components/TripFormModal';
-import { dateWithin } from './utils/catchDestinations';
 import TournamentEntries from './components/TournamentEntries';
 import { tournamentStatus, TOURNAMENT_STATUS_LABEL } from './utils/tournamentStatus';
 import { applySpotChange } from './utils/catchSpots';
@@ -36,7 +33,6 @@ export default function TournamentDetail() {
   const [tournament, setTournament] = useState(null);
   const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -52,7 +48,7 @@ export default function TournamentDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]);
 
-  // An entry logged while this page is open, by its own button or the header's, goes straight on
+  // An entry logged while this page is open, with the header's Log a catch, goes straight on
   // the board in its place; one taken back with Undo comes straight off.
   useCatchEvents({
     onLogged: (results) => {
@@ -104,7 +100,6 @@ export default function TournamentDetail() {
         <p>Started by {tournament.created_by_name}. Biggest {unitWord(tournament.unit)} wins.</p>
       </div>
       <div className="challenge-actions">
-        <button className="button button-primary" type="button" onClick={() => setShowForm(true)}>Log an entry <span>＋</span></button>
         <Link className="button button-quiet" to="/tournaments">All tournaments <span>→</span></Link>
       </div>
     </div>
@@ -124,7 +119,6 @@ export default function TournamentDetail() {
 
     {isCreator && <p className="tournament-danger-zone"><button type="button" className="button button-danger" onClick={() => setConfirmingDelete(true)}>Delete this tournament</button></p>}
 
-    {showForm && <LogCatchModal preset={{ tournamentId: tournament.id, date: dateWithin(localToday(), tournament.starts_on, tournament.ends_on) }} onClose={() => setShowForm(false)} />}
     {removal.dialog}
     {confirmingDelete && <DeleteTournamentModal tournamentName={tournament.name} deleting={deleting} onCancel={() => setConfirmingDelete(false)} onConfirm={handleDeleteTournament} />}
   </main>;
