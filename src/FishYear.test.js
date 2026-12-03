@@ -294,6 +294,20 @@ describe('the board\'s months', () => {
     expect(screen.getByText('Bass')).toBeInTheDocument();
   });
 
+  test('the board runs from the month it is back to January, with the months still to come after', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue(crew) });
+    const names = () => [...document.querySelectorAll('.month-card .month-name strong')].map((node) => node.textContent);
+    const first = renderFishYear('/fish-year', '2026-12-03');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    expect(names()).toEqual(['December', 'November', 'October', 'September', 'August', 'July', 'June', 'May', 'April', 'March', 'February', 'January']);
+    first.unmount();
+    renderFishYear('/fish-year', '2026-03-10');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    expect(names()).toEqual(['March', 'February', 'January', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
+    // Each still wears its own number.
+    expect(screen.getByText('March').closest('.month-card-header')).toHaveTextContent('03');
+  });
+
   test('a month nobody has caught in is one plain line, with nothing to open', async () => {
     useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue(crew) });
     renderFishYear('/fish-year', '2026-02-10');

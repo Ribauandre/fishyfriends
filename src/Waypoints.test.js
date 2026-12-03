@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Waypoints from './Waypoints';
 import { useAuth } from './context/AuthContext';
 
@@ -88,7 +88,23 @@ test('shows the Postgres code/details/hint alongside the message for a database-
 });
 
 describe('pending invites', () => {
-  test('shows a pending invite and accepting it removes it from the list and refreshes maps', async () => {
+  test('accepting an invitation opens the map it was to', async () => {
+    const respondToWaypointInvite = jest.fn().mockResolvedValue({ error: null, member: { id: 'mem-1', map_id: 'map-9', status: 'accepted' } });
+    useAuth.mockReturnValue(makeBaseAuth({
+      listMyWaypointInvites: jest.fn().mockResolvedValue([{ id: 'mem-1', map_id: 'map-9', map_name: 'Kevin\'s Spots', inviterName: 'Kevin' }]),
+      respondToWaypointInvite,
+    }));
+    render(<MemoryRouter initialEntries={['/waypoints']}><Routes>
+      <Route path="/waypoints" element={<Waypoints />} />
+      <Route path="/waypoints/:mapId" element={<div>The map itself</div>} />
+    </Routes></MemoryRouter>);
+    await userEvent.click(await screen.findByRole('button', { name: /accept/i }));
+    await waitFor(() => expect(respondToWaypointInvite).toHaveBeenCalledWith('mem-1', true));
+    // Saying yes is asking to see it: not left on the list with one more tap to go.
+    expect(await screen.findByText('The map itself')).toBeInTheDocument();
+  });
+
+  test('an invitation that doesn\'t say which map stays on the list, with the map now on it', async () => {
     const respondToWaypointInvite = jest.fn().mockResolvedValue({ error: null });
     const listMyWaypointMaps = jest.fn().mockResolvedValue([]);
     useAuth.mockReturnValue(makeBaseAuth({

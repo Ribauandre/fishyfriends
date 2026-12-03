@@ -49,7 +49,7 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 8. See what the crew has been catching
 - **Latest:** Home → "What's been happening" (1.5 screens down), newest first, live. A row opens the post.
-- **This month, everyone:** Compete → Fish Year → "Who's actually fishing" (1.4 screens down) → the month it is, open (by December, 2.4 screens down: the months run January to December).
+- **This month, everyone:** Compete → Fish Year → "Who's actually fishing" (1.4 screens down) → the month it is, open and first: the board runs from this month back to January, with the months still to come after.
 - **One angler's biggest:** Crew → tap the angler (use case 13).
 - **A tournament or a trip:** its own page (use cases 14 and 20).
 
@@ -120,7 +120,7 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 22. Share a map, or accept one
 - **Owner:** the map → "Collaborators" (1.8 screens down) → choose an angler → Invite; × removes someone.
-- **Invited:** the bell, or Home's "… shared a waypoint map" → Plan → Waypoints → "Map invitations" → Accept or Decline. (Both lead to the list, not to the map.)
+- **Invited:** the bell, or Home's "… shared a waypoint map" → Plan → Waypoints → "Map invitations" → Accept (which opens the map) or Decline.
 - **Leaving:** × on your own row. Deleting the map is the owner's.
 
 ### 23. Decide whether a river is worth the drive
