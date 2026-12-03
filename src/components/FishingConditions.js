@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { geocodePlace, fetchConditions, skyLabel, compassDirection, moonPhase } from '../utils/fishingConditions';
 
@@ -52,6 +53,8 @@ export default function FishingConditions() {
   return <section className="table-card fishing-conditions">
     <div className="section-heading">
       <div><span className="eyebrow">RIGHT NOW · {location.label.split(',')[0].toUpperCase()}</span><h2>Fishing conditions</h2></div>
+      {/* Right now is this card; which day to go is the forecast page's (Plan > Forecast). */}
+      <Link className="text-link" to="/forecast">The week ahead →</Link>
     </div>
     <div className="participant-summary">
       <div><strong>{conditions.temperatureF}°F</strong><span>{skyLabel(conditions.weatherCode)}</span></div>

@@ -18,8 +18,14 @@ import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot } from '../utils/
 import { passwordProblem, breachCount, breachMessage } from '../utils/passwordCheck';
 import { browserCanUsePasskeys, passkeyProblem, recallPasskeysOn, rememberPasskeysOn, rememberPasskeyHere, sortPasskeys, PASSKEY_NAME_MAX } from '../utils/passkeys';
 import { openLiveChannel, testLiveChannels, liveChannelVerdict, recallLiveVerdict, rememberLiveVerdict, DOCK_TOPIC, ACTIVITY_TOPIC } from '../utils/liveChannels';
+import { KINDS as FISHING_PLACE_KINDS } from '../utils/fishingKinds';
 
 const AuthContext = createContext(null);
+// The kinds of water a fishing place can be (migration 0051; the database holds the same list).
+const FISHING_KINDS = new Set(FISHING_PLACE_KINDS.map((kind) => kind.key));
+// The four tables a catch is logged to, and what each is called when the crew's recent
+// catches are folded back into fish (listCrewCatches).
+const CREW_CATCH_TABLES = [['fish_year_catches', 'fish_year'], ['personal_bests', 'best'], ['tournament_entries', 'tournament'], ['trip_catches', 'trip']];
 const defaultProfile = { display_name: 'New angler', home_water: '', favorite_species: '', bio: '', avatar_url: '', venmo_handle: '', tour_completed_at: null };
 const TOUR_STORAGE_KEY = 'fishyfriends:tour-done';
 
@@ -1644,6 +1650,73 @@ export function AuthProvider({ children }) {
     return { error: null };
   }
 
+  // Fishing places (migration 0051): the club's shared list of waters for the forecast page
+  // (Plan > Forecast). Only the list is kept here — which places, what to call them and what
+  // kind of water each is. The forecast is asked of Open-Meteo by the page each time
+  // (utils/fishingForecast.js). Any member adds one; whoever added it, or the admin, removes
+  // it; nobody edits one (the database has no update to give).
+  async function listFishingPlaces() {
+    if (!isSupabaseConfigured || !user) return [];
+    const { data, error } = await supabase.from('fishing_places').select('*').order('position', { ascending: true }).order('created_at', { ascending: true });
+    if (error) { setNotice(error.message); return []; }
+    // (A numeric column comes back as text: the page does arithmetic on these.)
+    return (data || []).map((row) => ({ ...row, lat: Number(row.lat), lng: Number(row.lng) }));
+  }
+
+  async function addFishingPlace({ name, kind, lat, lng }) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in before adding a place.') };
+    const latitude = Number(lat);
+    const longitude = Number(lng);
+    const row = {
+      name: String(name || '').trim().replace(/\s+/g, ' ').slice(0, 80), kind: String(kind || ''),
+      // About a hundred metres: a forecast is for miles of water, and the whole club sees this list.
+      lat: Math.round(latitude * 1000) / 1000, lng: Math.round(longitude * 1000) / 1000,
+      added_by: user.id, added_by_name: profile.display_name || user.email?.split('@')[0] || 'Angler',
+    };
+    if (!row.name) return { error: new Error('Give the place a name.') };
+    if (!FISHING_KINDS.has(row.kind)) return { error: new Error('Say what kind of water it is.') };
+    if (lat === null || lat === undefined || lat === '' || lng === null || lng === undefined || lng === '' || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return { error: new Error('Put the pin on the map where the place is.') };
+    }
+    const { data, error } = await supabase.from('fishing_places').insert(row).select().maybeSingle();
+    if (error) {
+      const said = error.code === '23505' ? new Error('That place is already on the club\'s list.') : error;
+      setNotice(said.message);
+      return { error: said };
+    }
+    return { error: null, place: data ? { ...data, lat: Number(data.lat), lng: Number(data.lng) } : null };
+  }
+
+  async function removeFishingPlace(id) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in first.') };
+    const { data, error } = await supabase.from('fishing_places').delete().eq('id', id).select('id');
+    if (error) { setNotice(error.message); return { error }; }
+    // The database quietly removes nothing for a place that is somebody else's.
+    if (!data || data.length === 0) {
+      const refused = new Error('Only whoever added a place, or the admin, can remove it.');
+      setNotice(refused.message);
+      return { error: refused };
+    }
+    return { error: null };
+  }
+
+  // What the crew has caught since a day ('YYYY-MM-DD'), for the forecast page's "what the
+  // crew has been catching": one entry a row of the four catch tables, { userId, species,
+  // day, source } — the page folds them into fish (a fish logged to three boards is three
+  // rows) and counts them. Only what every member can already see on those boards; a table
+  // that can't be read costs its rows and nothing else.
+  async function listCrewCatches(sinceDay) {
+    if (!isSupabaseConfigured || !user || !/^\d{4}-\d{2}-\d{2}$/.test(String(sinceDay || ''))) return [];
+    const read = (table) => supabase.from(table).select('user_id, species, caught_at').gte('caught_at', sinceDay).order('caught_at', { ascending: false }).limit(300);
+    const answers = await Promise.all(CREW_CATCH_TABLES.map(([table]) => read(table)));
+    const rows = [];
+    answers.forEach(({ data, error }, index) => {
+      if (error) return;
+      for (const row of data || []) if (row.species && row.caught_at) rows.push({ userId: row.user_id, species: row.species, day: String(row.caught_at).slice(0, 10), source: CREW_CATCH_TABLES[index][1] });
+    });
+    return rows;
+  }
+
   // Trips (migration 0028): the crew sees every trip and anyone can opt in; the creator edits
   // it and can remove people; expenses and payments are visible to people on the trip only.
   function myName() {
@@ -2209,6 +2282,7 @@ export function AuthProvider({ children }) {
     listMapMembers, inviteToWaypointMap, removeMapMember, respondToWaypointInvite, listMyWaypointInvites,
     listWaypoints, addWaypoint, importWaypoints, deleteWaypoint,
     listRiverGauges, addRiverGauge, removeRiverGauge,
+    listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches,
     listTrips, getTrip, createTrip, updateTrip, deleteTrip,
     listTripAttendees, joinTrip, leaveTrip, removeTripAttendee,
     listTripExpenses, addTripExpense, deleteTripExpense,

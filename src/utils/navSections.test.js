@@ -7,14 +7,23 @@ beforeEach(() => resetNavMemory());
 test('five tabs cover every page of the app', () => {
   expect(SECTIONS.map((candidate) => candidate.label)).toEqual(['Home', 'Compete', 'Crew', 'Plan', 'Game']);
   const pages = SECTIONS.flatMap((candidate) => candidate.pages.map((page) => page.to));
-  expect(pages.sort()).toEqual(['/anglers', '/fish-year', '/fishing-game', '/gauges', '/home', '/tournaments', '/trips', '/waypoints'].sort());
+  expect(pages.sort()).toEqual(['/anglers', '/fish-year', '/fishing-game', '/forecast', '/gauges', '/home', '/tournaments', '/trips', '/waypoints'].sort());
 });
 
 test('the river gauges are a page of Plan, and the tab comes back to them', () => {
-  expect(section('plan').pages.map((page) => page.label)).toEqual(['Trips', 'Waypoints', 'Gauges']);
+  expect(section('plan').pages.map((page) => page.label)).toEqual(['Trips', 'Waypoints', 'Gauges', 'Forecast']);
   expect(pageFor('/gauges')).toMatchObject({ section: { key: 'plan' }, page: { to: '/gauges' } });
   rememberPage('/gauges');
   expect(destinationFor(section('plan'), '/home')).toBe('/gauges');
+});
+
+test('the forecast is a page of Plan too, and one place\'s page belongs to it', () => {
+  expect(pageFor('/forecast')).toMatchObject({ section: { key: 'plan' }, page: { to: '/forecast' } });
+  expect(pageFor('/forecast/0b6f2c1e')).toMatchObject({ section: { key: 'plan' }, page: { to: '/forecast' } });
+  rememberPage('/forecast/0b6f2c1e');
+  expect(destinationFor(section('plan'), '/home')).toBe('/forecast');
+  // From a place, the Plan tab goes back up to the list.
+  expect(destinationFor(section('plan'), '/forecast/0b6f2c1e')).toBe('/forecast');
 });
 
 test('a detail page belongs to the page above it', () => {

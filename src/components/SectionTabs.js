@@ -4,8 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { SECTIONS } from '../utils/navSections';
 
 // Sub-tabs across the top of a section with more than one page (Compete: Fish Year and
-// Tournaments; Plan: Trips, Waypoints and Gauges). Shown on those pages themselves, not on a single
-// tournament, trip or river, which have their own way back.
+// Tournaments; Plan: Trips, Waypoints, Gauges and Forecast). Shown on those pages themselves, not
+// on a single tournament, trip, river or fishing place, which have their own way back.
 export default function SectionTabs() {
   const { user, isMember, passwordRecovery } = useAuth();
   const { pathname } = useLocation();

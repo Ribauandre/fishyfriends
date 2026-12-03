@@ -1,9 +1,13 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as renderBare, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import FishingConditions from './FishingConditions';
 import { useAuth } from '../context/AuthContext';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
+
+// (The card links to the forecast page, so it is drawn inside a router.)
+const render = (ui) => renderBare(<MemoryRouter>{ui}</MemoryRouter>);
 
 function mockFetchSequence(...responses) {
   const fn = jest.fn();
@@ -45,6 +49,8 @@ test('shows conditions once geocoding and the forecast both resolve', async () =
   expect(screen.getByText('Overcast')).toBeInTheDocument();
   expect(screen.getByText('18 mph')).toBeInTheDocument();
   expect(screen.getByText(/RARITAN BAY/)).toBeInTheDocument();
+  // Right now is this card's; which day to go is the forecast page's.
+  expect(screen.getByRole('link', { name: /the week ahead/i })).toHaveAttribute('href', '/forecast');
 });
 
 test('caches a successful geocode so a second mount does not re-geocode', async () => {
