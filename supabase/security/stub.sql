@@ -7,7 +7,7 @@
 --     on storage.objects and storage.buckets), which is what migration 0041 found.
 --
 -- So a migration that only works because a fresh database is tidy fails here. Used by
--- attack-tests.mjs; see CLAUDE.md ("Security checks").
+-- attack-tests.mjs; see guides/security.md ("Security checks").
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
