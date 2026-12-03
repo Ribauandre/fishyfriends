@@ -183,7 +183,7 @@ const ALIASES = { hat_none: 'cap_green' };
 export const PAINT_SLOTS = ['hat', 'shirt', 'vest', 'rod', 'boots', 'waders'];
 export const SLOTS = [...PAINT_SLOTS, 'pet', 'decor'];
 export const SLOT_LABELS = { hat: 'Caps', shirt: 'Shirts', vest: 'Vests', rod: 'Rods', boots: 'Boots', waders: 'Jeans', pet: 'Dock pets', decor: 'Dock decorations' };
-export const WARDROBE_LIST = Object.entries(WARDROBE).map(([key, item]) => ({ key, ...item }));
+const WARDROBE_LIST = Object.entries(WARDROBE).map(([key, item]) => ({ key, ...item }));
 export const itemsFor = (slot) => WARDROBE_LIST.filter((item) => item.slot === slot);
 
 export const DEFAULT_LOOK = {

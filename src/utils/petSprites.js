@@ -27,10 +27,8 @@ import { ART_PX } from './sceneLayout';
 // A strip's height in painting units: its rows at the world's art pixel.
 export const stripUnits = (name) => pets[name].h * ART_PX;
 
-// How tall the dog sits in painting units (the angler is 92), and where a pet sits: a little
-// behind his heel (27 art pixels back) and one art pixel nearer, on the deck.
+// How tall the dog sits in painting units (the angler is 92).
 export const PET_H = stripUnits('dog');
-export const PET_OFFSET = { x: -36, y: ART_PX };
 
 export const PET_SPRITES = {
   pet_dog: {

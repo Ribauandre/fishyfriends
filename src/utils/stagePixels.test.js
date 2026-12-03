@@ -1,5 +1,5 @@
 import {
-  stageGrid, cellAt, snapX, snapY, cellsPath, lineCells, quadPoints, ringCells, discCells, glowBands, BOBBER, spriteCells, plusCells,
+  stageGrid, cellAt, snapX, snapY, cellsPath, lineCells, quadPoints, ringCells, discCells, glowBands, BOBBER, spriteCells,
 } from './stagePixels';
 import { ART_PX, frameFor } from './sceneLayout';
 
@@ -70,5 +70,4 @@ test('the float stands on the water: its last row is the waterline, keylined, re
   expect(Math.min(...key.map(([, j]) => j))).toBe(-(BOBBER.length - 1));
   expect(spriteCells(BOBBER, 'r').length).toBeGreaterThan(0);
   expect(spriteCells(BOBBER, 'w').length).toBeGreaterThan(0);
-  expect(plusCells(2)).toHaveLength(9);
 });

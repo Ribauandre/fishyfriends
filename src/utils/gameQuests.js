@@ -123,7 +123,7 @@ export function questState(quests, key) {
 }
 
 // A quest is offered once whatever it depends on is done.
-export function questAvailable(quest, quests) {
+function questAvailable(quest, quests) {
   return !quest.requires || questState(quests, quest.requires).done;
 }
 

@@ -387,7 +387,7 @@ export function plaqueWidth(result) {
 // the row behind. Where the frame is too short for it there (a wide stage, whose fight camera
 // cannot ease off), it comes down to the frame's top and steps back past the pet.
 export const METER_ROWS = 33;
-export const METER_SEGMENTS = 7;
+const METER_SEGMENTS = 7;
 const METER = { dx: -42.67, w: 12 * A, bottom: 32, h: METER_ROWS * A, back: 26 };
 // The tension meter's fill in whole segments (art pixels as the camera shows them), never a
 // sliver of one: a segment lights as soon as the strain reaches into it.

@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { displayZelle, formatPhone } from '../utils/payContacts';
 import { normalizeVenmoHandle } from '../utils/venmo';
 
-export const GETTING_PAID_ANCHOR = 'getting-paid';
+const GETTING_PAID_ANCHOR = 'getting-paid';
 
 function contactFields(contacts) {
   return { zelle: displayZelle(contacts?.zelle || ''), appleCashPhone: contacts?.apple_cash_phone ? formatPhone(contacts.apple_cash_phone) : '' };

@@ -190,7 +190,6 @@ button { cursor: pointer; }
   85% { transform: translate(0, 0) rotate(0); }
 }
 .welcome-banner { animation: banner-shockwave .5s ease-out .27s; }
-.home-page .season-recap { animation: banner-shockwave-soft .4s ease-out .3s; }
 .home-page .activity-section { animation: banner-shockwave-soft .45s ease-out .32s; }
 
 /* Shared one-shot motion: a panel unfolding in place (card details, comment threads, the
@@ -835,21 +834,13 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .collapsible-header-right { align-items: center; display: flex; flex-shrink: 0; gap: 12px; }
 .collapsible-header-title { display: block; font-family: var(--font-display); font-size: 23px; letter-spacing: 0; margin: 8px 0 0; text-transform: uppercase; }
 .rule-index { color: var(--coral); font-size: 11px; font-weight: 900; letter-spacing: .12em; }
-.notes-board { display: grid; gap: 26px; grid-template-columns: 1fr 1fr; margin-top: 30px; }
-.note-card { background: var(--cream); border: 1px solid var(--line); box-shadow: 5px 6px 0 rgba(3,8,11,.85); color: var(--ink); display: block; padding: 22px 22px 20px; position: relative; transition: transform .18s ease-out; }
-.note-card-one { transform: rotate(-1.2deg); }
-.note-card-two { transform: rotate(1deg); }
-.note-card:hover { transform: rotate(0deg) translateY(-2px); }
-.note-pin { background: var(--coral); border-radius: 50%; box-shadow: 0 2px 0 rgba(3,8,11,.6); height: 12px; left: 50%; position: absolute; top: -7px; transform: translateX(-50%); width: 12px; }
-.note-card strong { display: block; font-size: 16px; }
-.note-card p { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 8px 0 0; }
 .note-go { color: var(--mint); display: inline-block; font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .06em; margin-top: 14px; }
 .page-intro { align-items: end; display: flex; justify-content: space-between; margin: 30px 0 40px; }
 .page-intro h1 { font-size: clamp(42px, 6vw, 76px); letter-spacing: -.01em; line-height: 1.02; margin: 15px 0; }
 .page-intro p { color: var(--muted); font-size: 15px; margin: 0; }
 .challenge-actions { align-items: center; display: flex; gap: 12px; }
 .challenge-actions .button-quiet { margin-top: 0; width: auto; }
-.season-recap, .home-agenda { margin-bottom: 35px; margin-top: 34px; }
+.home-agenda { margin-bottom: 35px; margin-top: 34px; }
 .fishing-conditions { margin-bottom: 35px; margin-top: 34px; }
 .fish-year-recap { margin-bottom: 35px; margin-top: 34px; }
 .fish-year-recap .button-quiet { margin-top: 0; width: auto; }
@@ -1294,7 +1285,6 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
   .welcome-banner > div { max-width: 100%; }
   .fishing-scene { inset: auto; margin: 22px -16px -18px auto; position: relative; width: 108%; }
   .profile-layout { grid-template-columns: 1fr; }
-  .notes-board { grid-template-columns: 1fr; }
   .auth-page { display: block; margin: -28px -16px -92px; }
   .auth-story { min-height: auto; padding: max(58px, calc(24px + env(safe-area-inset-top))) 24px 36px; }
   .auth-fishing-scene { height: 90px; margin-bottom: 6px; transform: scale(.72); transform-origin: left top; }
@@ -1388,7 +1378,7 @@ html { scroll-padding-top: calc(96px + env(safe-area-inset-top)); }
 /* Night tide theme details */
 h1, h2, h3, strong { font-family: 'Avenir Next', 'Helvetica Neue', Arial, sans-serif; }
 h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
-.eyebrow, .nav-link, .button, .brand-mark strong, .status-badge, .status-badge-muted, .avatar-upload, .text-link, .auth-switch button, .month-number, .year-month-number, .rule-index, .muted-label, .note-card strong { font-family: var(--font-head); letter-spacing: .06em; }
+.eyebrow, .nav-link, .button, .brand-mark strong, .status-badge, .status-badge-muted, .avatar-upload, .text-link, .auth-switch button, .month-number, .year-month-number, .rule-index, .muted-label { font-family: var(--font-head); letter-spacing: .06em; }
 .button, .nav-link, .brand-mark strong { text-transform: uppercase; }
 .participant-summary strong, .year-month strong, .rank-size strong, .auth-stat-row strong { font-family: var(--font-display); }
 .page-wrapper { background-image: radial-gradient(circle at 10% 30%, rgba(255,107,74,.05), transparent 24rem); }
@@ -1397,7 +1387,7 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
 .button-quiet:hover { border-color: var(--mint); color: var(--mint); }
 .section-heading { border-color: var(--line); }
 .rules-strip { border-color: var(--line); }
-.rules-strip p, .page-intro p, .note-card p, .profile-card p { color: var(--muted); }
+.rules-strip p, .page-intro p, .profile-card p { color: var(--muted); }
 .personal-year-board .section-heading { border-color: #28545a; }
 .year-month { background: rgba(3,8,11,.28); border-color: #28545a; }
 .year-month.is-caught { background: #16494d; border-color: var(--mint); }
@@ -1515,12 +1505,8 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
 .scene-bobber { animation: bobber-bob 1s step-end infinite; }
 @keyframes bobber-bob { 0% { transform: translateY(0); } 50% { transform: translateY(var(--cell, 1px)); } }
 @keyframes ripple-step { 0% { visibility: visible; } 6.25%, 100% { visibility: hidden; } }
-@keyframes overlay-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes panel-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes game-alert-pulse { 0% { opacity: .7; } 100% { opacity: 1; } }
 
 
-@keyframes hookset-drain { from { width: 100%; } to { width: 0%; } }
 
 .reel-zone { background: rgba(227,251,20,.22); border-left: 1px solid var(--mint); border-right: 1px solid var(--mint); bottom: 0; position: absolute; top: 0; }
 /* Phones: a hold on the reel or crank is a long press, which the browser reads as "select
@@ -1999,7 +1985,7 @@ h1, h2 { font-family: var(--font-display); text-transform: uppercase; }
   --ui-px: 2px;
   --frame-px: 1px;
   --key: #130f0c;
-  --wood-hi: #b58050; --wood: #925b31; --wood-mid: #764726; --wood-lo: #5e391f; --wood-dk: #452815;
+  --wood: #925b31; --wood-lo: #5e391f;
   --sign-ink: #fff3d6; --sign-ink-2: #e8d3a8; --note: #efe0b4; --gold: #ffc93c; --brass: #c9a24a;
   --stain: rgba(19, 15, 12, .66);
   /* The deck's wood (deck.webp, a 192 x 72 art px tile) at the chrome's pixel, like the planks. */

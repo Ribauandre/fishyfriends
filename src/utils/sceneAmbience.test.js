@@ -1,5 +1,5 @@
 import {
-  sceneKeyFor, ambienceFor, effectNames, paletteFor, planAmbience, planMovers, planCaps, planFoam, planRings, planWash, planMist,
+  sceneKeyFor, ambienceFor, paletteFor, planAmbience, planMovers, planCaps, planFoam, planRings, planWash, planMist,
   planMoss, planGrass, planBubbles, planFireflies, planGlints, planStars, planGleam, planTiles, planClouds, planGulls, planDragonflies,
   svgStrip, maskRects, maskUrl, polygonRuns, cloudTables, linePixels, ellipsePixels, inside, CLOUD_ART_TONES, RHYTHMS, TICK_MS, MAX_STEPS_PER_S,
   ART_COLS, ART_ROWS, WASH_LEVELS, SWAY, skyShare, MIN_SKY_SHARE, holesUrl,
@@ -24,7 +24,7 @@ test('every biome has an ambience plan, and unknown ones fall back to the river'
 });
 
 test('no two grounds move the same way', () => {
-  const named = (biome, season) => effectNames(biome, season).join(',');
+  const named = (biome, season) => Object.keys(ambienceFor(biome, season).effects).sort().join(',');
   // Each ground's water is its own: what runs, breaks, rings, rolls, lies or falls on it.
   expect(named('river')).toBe('current,foam,leaves');
   expect(named('mountainlake')).toBe('glass,mist,rings');

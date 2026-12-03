@@ -15,8 +15,8 @@ export function stageGrid(frame, artPx) {
 
 // A stage point's cell, and a cell's top-left corner back in stage units.
 export const cellAt = (grid, x, y) => [Math.floor((x - grid.ox) / grid.cell), Math.floor((y - grid.oy) / grid.cell)];
-export const cellX = (grid, i) => round2(grid.ox + i * grid.cell);
-export const cellY = (grid, j) => round2(grid.oy + j * grid.cell);
+const cellX = (grid, i) => round2(grid.ox + i * grid.cell);
+const cellY = (grid, j) => round2(grid.oy + j * grid.cell);
 // A stage coordinate moved onto the nearest cell edge, so a mark placed there lines up with the art.
 export const snapX = (grid, x) => cellX(grid, Math.round((x - grid.ox) / grid.cell));
 export const snapY = (grid, y) => cellY(grid, Math.round((y - grid.oy) / grid.cell));
@@ -142,12 +142,5 @@ export function spriteCells(rows, colour) {
   const h = rows.length;
   const w = rows[0].length;
   rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === colour) cells.push([i - Math.floor(w / 2), j - (h - 1)]); }));
-  return cells;
-}
-
-// A glint: a plus sign `arm` art pixels out from its centre.
-export function plusCells(arm) {
-  const cells = [[0, 0]];
-  for (let n = 1; n <= arm; n += 1) cells.push([n, 0], [-n, 0], [0, n], [0, -n]);
   return cells;
 }

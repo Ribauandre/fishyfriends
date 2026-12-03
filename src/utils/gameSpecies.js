@@ -19,7 +19,6 @@ export const JUNK_CHANCE = 0.05;
 // Flotsam: what bites when it is not a fish. A stick mostly; now and then a boot, a plate or a
 // bottle with a note in it. None is on any ground's roster, none is worth anything, and the
 // trophy case keeps a shelf of which ones have come up (junk_found on game_profiles).
-export const JUNK_SPECIES = 'stick';
 export const JUNK_ROSTER = ['stick', 'stick', 'boot', 'plate', 'bottle'];
 export function isJunk(rarity) { return rarity === 'junk'; }
 export function rollJunk(random = Math.random) {
@@ -32,9 +31,8 @@ export function rollJunk(random = Math.random) {
 // is bronze, past SILVER_AT of the range silver, past GOLD_AT gold. A full almanac is done
 // when every species has a record; a full gold almanac is a much longer road, and the same
 // records column carries it.
-export const SILVER_AT = 0.55;
-export const GOLD_AT = 0.85;
-export const GRADES = ['bronze', 'silver', 'gold'];
+const SILVER_AT = 0.55;
+const GOLD_AT = 0.85;
 export const GRADE_LABELS = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold' };
 export function sizeGrade(species, sizeIn) {
   if (!(sizeIn > 0)) return null;
@@ -195,13 +193,13 @@ const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
 // `favor` lists species the lure is made for (a streamer and the big browns): they roll at a
 // multiple of their weight within whichever tier comes up, so the lure steers what bites
 // without changing how hard any fish fights.
-export const FAVOR_WEIGHT = 2.5;
+const FAVOR_WEIGHT = 2.5;
 
 // How much of a legendary's weight a dry spell adds back: `pity` is how many bites in a row
 // have not been a legendary (the page keeps it per visit), each one worth PITY_STEP up to
 // PITY_CAP — after forty dry bites the legendary weight has trebled, and it resets on the
 // next one landed or lost. It nudges the long tail, it does not hand one out.
-export const PITY_STEP = 0.1;
+const PITY_STEP = 0.1;
 export const PITY_CAP = 4;
 
 export function rollSpecies(baitLevel, biomeSpecies, { period = 'day', season = null, random = Math.random, favor = [], pity = 0 } = {}) {
@@ -282,25 +280,15 @@ export function rollSize(species, random = Math.random) {
 
 export function sizeLabel(sizeIn) { return `${Number(sizeIn).toFixed(1)} in`; }
 
-// Where a catch sits in its species' range, 0 (the smallest of its kind) to 1 (the biggest):
-// the stage draws a landed fish at that size, so a 9-inch bluegill and a 60-inch tarpon each
-// read as what they are. Unknown or missing sizes sit in the middle.
 // Where a length sits among every fish in the game, 0 (a 5-inch panfish) to 1 (a marlin),
 // on a log scale so the small end still spreads out: the shadow on the line is drawn at
 // this, so a bluegill is a smudge and a marlin fills the water. Missing sizes read middling.
-export const LENGTH_RANGE = [4, 200];
+const LENGTH_RANGE = [4, 200];
 export function lengthFraction(sizeIn) {
   const size = Number(sizeIn);
   if (!Number.isFinite(size) || size <= 0) return 0.4;
   const [min, max] = LENGTH_RANGE;
   return Math.max(0, Math.min(1, Math.log(size / min) / Math.log(max / min)));
-}
-
-export function sizeFraction(species, sizeIn) {
-  const [min, max] = SPECIES_SIZE[species] || [6, 18];
-  const size = Number(sizeIn);
-  if (!Number.isFinite(size) || max <= min) return 0.5;
-  return Math.max(0, Math.min(1, (size - min) / (max - min)));
 }
 
 // A record is the biggest of a species you've personally landed in the game (the almanac keeps
@@ -310,11 +298,3 @@ export function isNewRecord(records, species, sizeIn) {
   return best === undefined || best === null || sizeIn > Number(best);
 }
 
-export function sizeLabelFor(rarity) {
-  const sizesByRarity = {
-    common: [4, 12], uncommon: [8, 18], rare: [14, 28], epic: [22, 40], legendary: [36, 70],
-  };
-  const [min, max] = sizesByRarity[rarity] || sizesByRarity.common;
-  const inches = (min + Math.random() * (max - min)).toFixed(1);
-  return `${inches} in`;
-}

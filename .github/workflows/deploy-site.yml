@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Check out deploy branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           # The token that can push to this repository is not left in the checkout's git
           # config, where every script the install and build steps run could have used it
@@ -29,15 +29,15 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
         # Exactly what the lockfile pins, and nothing a package asks to run while it is being
         # installed: an install script is how a compromised package most often gets to run
-        # in a build, and the next step but one holds the database password. (Of the 1,369
+        # in a build, and the next step but one holds the database password. (Of the 1,368
         # packages only core-js's donation banner and a macOS-only helper have one.)
         run: npm ci --ignore-scripts
 

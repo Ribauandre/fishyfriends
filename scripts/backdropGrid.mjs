@@ -261,9 +261,9 @@ export function findMoon(data, rows) {
   const seen = new Uint8Array(SRC_W * SRC_H); let best = null;
   for (let y = y0; y < y1; y += 1) for (let x = 0; x < SRC_W; x += 1) {
     if (seen[y * SRC_W + x] || !on(x, y)) continue;
-    const stack = [[x, y]]; seen[y * SRC_W + x] = 1; let n = 0, sx = 0, sy = 0, minX = x, maxX = x, minY = y, maxY = y;
+    const stack = [[x, y]]; seen[y * SRC_W + x] = 1; let n = 0, minX = x, maxX = x, minY = y, maxY = y;
     while (stack.length) {
-      const [px, py] = stack.pop(); n += 1; sx += px; sy += py; minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+      const [px, py] = stack.pop(); n += 1; minX = Math.min(minX, px); maxX = Math.max(maxX, px); minY = Math.min(minY, py); maxY = Math.max(maxY, py);
       for (const [qx, qy] of [[px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1]]) if (qx >= 0 && qx < SRC_W && qy >= y0 && qy < y1 && !seen[qy * SRC_W + qx] && on(qx, qy)) { seen[qy * SRC_W + qx] = 1; stack.push([qx, qy]); }
     }
     const w = maxX - minX + 1, h = maxY - minY + 1, r = Math.max(w, h) / 2;

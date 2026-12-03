@@ -1,8 +1,6 @@
 // Time of day in Cast & Catch follows the real clock, so the dock at 10pm is a night dock. The
 // four periods drive the scene tint, what the lamp does, which fish are moving (see
 // rollSpecies in utils/gameSpecies.js), and what the captain has to say about it.
-export const PERIODS = ['dawn', 'day', 'dusk', 'night'];
-
 export const PERIOD_LABELS = { dawn: 'Dawn', day: 'Daytime', dusk: 'Dusk', night: 'Night' };
 
 export function periodFor(date = new Date()) {
@@ -13,12 +11,9 @@ export function periodFor(date = new Date()) {
   return 'night';
 }
 
-export function isDark(period) { return period === 'night' || period === 'dusk'; }
-
 // The season follows the real calendar too (Northern hemisphere, by month): it decides which
 // fish are in (see SEASONS in utils/gameSpecies.js), the derby pool, and whether the mountain
 // lake is frozen over.
-export const SEASONS_OF_YEAR = ['spring', 'summer', 'fall', 'winter'];
 export const SEASON_LABELS = { spring: 'Spring', summer: 'Summer', fall: 'Fall', winter: 'Winter' };
 
 export function seasonFor(date = new Date()) {

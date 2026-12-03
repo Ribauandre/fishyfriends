@@ -24,8 +24,7 @@ export const LURES = {
   shrimpfly: { key: 'shrimpfly', label: 'Shrimp fly', cost: 80, interaction: 'drift', rod: 'fly', water: 'salt', hatch: ['dawn', 'day', 'dusk'], favors: ['bonefish', 'permit'], blurb: 'Lead the fish on the flat and let the tide carry it — bonefish and permit eat these in daylight.' },
 };
 
-export const LURE_LIST = Object.values(LURES);
-export const FLIES = LURE_LIST.filter((lure) => lure.rod === 'fly');
+const LURE_LIST = Object.values(LURES);
 
 export function isFly(lureKey) { return LURES[lureKey]?.rod === 'fly'; }
 

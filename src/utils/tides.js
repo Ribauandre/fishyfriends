@@ -124,7 +124,6 @@ export function nearStations(place, stations, { within = NEAR_MILES, count = 5 }
   return listed;
 }
 export const stationFor = (place, stations, { within = NEAR_MILES } = {}) => chosen(place, withinReach(place, stations, within));
-export const nearestStation = (place, stations, options = {}) => nearStations(place, stations, { ...options, count: 1 })[0] || null;
 
 // How long after the first station near a place a station's tide turns, in words: "first to
 // turn", "25 min later", "3 h later". To the quarter hour past an hour — the figure is an

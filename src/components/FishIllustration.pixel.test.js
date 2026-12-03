@@ -7,7 +7,7 @@ import FishIllustration, { HERO_SPECIES, PIXEL_FISH_BOX, pixelFishSize, preloadP
 import { PIXEL_FISH } from '../assets/fish/pixel';
 import PIXEL_SIZES from '../assets/fish/pixel/sizes.json';
 import { BIOME_LIST } from '../utils/gameBiomes';
-import { JUNK_ROSTER, JUNK_SPECIES, SPECIES_SIZE, lengthFraction } from '../utils/gameSpecies';
+import { JUNK_ROSTER, SPECIES_SIZE, lengthFraction } from '../utils/gameSpecies';
 
 // The pixel variants are generated art (scripts/pixelFish.mjs) that the stage and the game's
 // overlays draw instead of the stickers, and nothing at runtime notices when one is missing or
@@ -22,7 +22,7 @@ const KEYLINE = [19, 15, 12]; // #130f0c, the angler's keyline
 const NEON = [227, 251, 20]; // #e3fb14
 
 // Every species a cast can bring up: every ground's roster, and the flotsam.
-const GAME_SPECIES = [...new Set([...BIOME_LIST.flatMap((biome) => biome.species), ...JUNK_ROSTER, JUNK_SPECIES, 'stick'])].sort();
+const GAME_SPECIES = [...new Set([...BIOME_LIST.flatMap((biome) => biome.species), ...JUNK_ROSTER])].sort();
 
 // A PNG's width and height are the first two fields of its IHDR.
 function sizeOf(file) {

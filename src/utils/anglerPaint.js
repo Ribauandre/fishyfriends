@@ -32,14 +32,6 @@ const clamp = (value) => Math.max(0, Math.min(255, Math.round(value)));
 const luminance = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const mix = (a, b, t) => [clamp(a[0] + (b[0] - a[0]) * t), clamp(a[1] + (b[1] - a[1]) * t), clamp(a[2] + (b[2] - a[2]) * t)];
 
-// Which band of a ramp a pixel belongs to. A ramp is a ladder of brightness, so that is what
-// places a pixel on it.
-export function bandOf(rgb, ramp) {
-  let best = 0; let nearest = Infinity;
-  ramp.forEach((tone, i) => { const d = Math.abs(luminance(...rgb) - luminance(...tone)); if (d < nearest) { nearest = d; best = i; } });
-  return best;
-}
-
 // Move one pixel from the ramp the art is painted in to another the artist drew, by the step
 // between their matching bands. A dye would have thrown away everything but the pixel's
 // brightness; this keeps the pixel and moves it, so the shading arrives intact.
@@ -107,7 +99,7 @@ export function tintPixel(rgb, base, target) {
 // Snapped to its nearest shade it landed on the lightest, since it is a blend with something
 // lighter, and was painted a step lighter still: a pale rim round a grey beard on a deep face.
 // It is painted as the main shade instead, which is what a crisp edge is.
-export const SHADE_REACH = 32;
+const SHADE_REACH = 32;
 export function swapShade(rgb, shades, target) {
   const { list, main } = shades;
   let best = 0; let near = Infinity;
@@ -123,7 +115,7 @@ export function swapShade(rgb, shades, target) {
 // times a pale target came out olive; the additive dye carries a strand's darkness as the same
 // step below the target that it was below the drawn mid-tone, so blond reads as blond with its
 // strands intact, and compressing on top of that only flattened the beard into a beige patch.
-export function dyeDrawn(rgb, base, target) {
+function dyeDrawn(rgb, base, target) {
   return tintPixel(rgb, base, target);
 }
 

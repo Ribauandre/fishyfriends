@@ -87,7 +87,7 @@ export function levenshtein(a, b) {
 
 // How far off a typo can be and still mean a canonical name: nothing for short names, one
 // letter from five, two from nine.
-export function typoAllowance(key) {
+function typoAllowance(key) {
   if (key.length >= 9) return 2;
   if (key.length >= 5) return 1;
   return 0;

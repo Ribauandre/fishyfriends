@@ -279,7 +279,6 @@ export function thinned(points, every) {
   }
   return kept;
 }
-export const hourly = (points) => thinned(points, HOUR);
 
 // The record as measured (every 15 minutes or so) between two instants, for several
 // measurements in one question: Map of site number -> { flow: [{ t, v }], temp: [...] },

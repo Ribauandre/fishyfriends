@@ -1,4 +1,4 @@
-import { paintPixels, tintPixel, shiftPixel, swapShade, bandOf, canPaint, renderAngler, renderStill, keylineHold, KEYLINE_HOLD, KEYLINE_FADE } from './anglerPaint';
+import { paintPixels, tintPixel, shiftPixel, swapShade, canPaint, renderAngler, renderStill, keylineHold, KEYLINE_HOLD, KEYLINE_FADE } from './anglerPaint';
 import { PART, PART_BASE, PART_SHADES, SKIN_BODY, DEFAULT_LOOK, paletteFor, skinRampFor } from './anglerLook';
 
 // A strip four pixels wide, one high, with one pixel per part we care about.
@@ -75,7 +75,6 @@ test('a dye keeps a pixel lighter or darker than its part, rather than flattenin
 test('a skin pixel is moved by the step between bands, so shading survives the change', () => {
   const ramp = skinRampFor('deep');
   SKIN_BODY.forEach((band, i) => {
-    expect(bandOf(band, SKIN_BODY)).toBe(i);
     expect(shiftPixel(band, SKIN_BODY, ramp)).toEqual(ramp[i].map((v) => Math.max(0, Math.min(255, v))));
   });
   // Two tones a step apart in his own ramp stay a step apart in the one he moves to: that is the

@@ -50,8 +50,7 @@
 // sticker (or the ones named) and regenerates src/assets/fish/pixel/index.js, the manifest
 // FishIllustration loads (each file and its native size), and sizes.json, the sizes alone,
 // which it reads up front. `node scripts/pixelFish.mjs --logo`
-// writes src/assets/props/logo_pixel.png from art/logo/logo.png, which is logo.webp decoded
-// losslessly (this script is pure Node on png.mjs and reads no webp); its border fills the gaps
+// writes src/assets/props/logo_pixel.png from art/logo/logo.png; its border fills the gaps
 // between the letters, the fish and the plank, so there it is drawn as the neon ring itself
 // (backing) rather than as a lime fill inside a keyline. PIXEL_OUT writes somewhere else to
 // look at first. Deterministic: the same stickers give the same files.

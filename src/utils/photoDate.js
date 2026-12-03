@@ -22,10 +22,3 @@ export async function extractPhotoMoment(file) {
   }
   return null;
 }
-
-// Reads a photo's capture date from its EXIF metadata, as a YYYY-MM-DD string, or null if
-// the photo has none.
-export default async function extractPhotoDate(file) {
-  const moment = await extractPhotoMoment(file);
-  return moment ? moment.date : null;
-}

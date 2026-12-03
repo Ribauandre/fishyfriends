@@ -48,7 +48,7 @@ const startAt = (duration, fraction) => {
   return ticks === 0 ? 0 : -round3(ticks * TICK);
 };
 // Deterministic scatter: the same ground always lays out the same way.
-export function hash(...values) {
+function hash(...values) {
   let h = 2166136261;
   values.forEach((value) => { h ^= Math.round(value * 997) + 0x9e3779b9; h = Math.imul(h, 16777619); h ^= h >>> 15; });
   h = Math.imul(h ^ (h >>> 13), 0x5bd1e995);
@@ -101,7 +101,7 @@ const GULL_COUNT = { bay: 2, shoreline: 2, offshore: 3, canyon: 2, flats: 2, pie
 //   caustics — the light net moving over a sand bottom
 //   gleam    — the last light glinting along the horizon
 //   snow     — falling over everything
-export const EFFECTS = ['current', 'leaves', 'glass', 'waves', 'caps', 'wash', 'foam', 'rings', 'bubbles', 'mist', 'moss', 'grass', 'fireflies', 'caustics', 'gleam', 'snow'];
+const EFFECTS = ['current', 'leaves', 'glass', 'waves', 'caps', 'wash', 'foam', 'rings', 'bubbles', 'mist', 'moss', 'grass', 'fireflies', 'caustics', 'gleam', 'snow'];
 
 // Each ground, in painting units. Besides its effects: `glitter`, how much sun glint its water
 // catches (a river's broken surface little, a bay a lot), scattered over `clip` (the water
@@ -356,11 +356,6 @@ export function ambienceFor(biome, season = null) {
   };
 }
 
-// The named effects a ground runs — what "no two grounds move the same way" is judged on.
-export function effectNames(biome, season = null) {
-  return Object.keys(ambienceFor(biome, season).effects).sort();
-}
-
 // The colours a ground's ambience is drawn in at this hour: its painting's own by day, dawn and
 // dusk (the stage's tint grades them with the painting), its moonlit painting's after dark.
 export function paletteFor(biome, season = null, period = 'day') {
@@ -407,14 +402,14 @@ export function ellipsePixels(rx, ry) {
 }
 
 // A streak of the current: a dash one art pixel tall, its bright head leading.
-export function dashShape(length, dir) {
+function dashShape(length, dir) {
   const px = [];
   for (let i = 0; i < length; i += 1) px.push([dir < 0 ? i : length - 1 - i, 0, i === 0 ? 'foam' : i >= length - 2 ? 'mid' : 'hi']);
   return shape(length, 1, [px]);
 }
 
 // A leaf, tumbling between two faces as it rides the current.
-export function leafShape() {
+function leafShape() {
   return shape(3, 2, [
     [[1, 0, 'leaf0'], [2, 0, 'leaf0'], [0, 1, 'leaf1'], [1, 1, 'leaf0']],
     [[0, 0, 'leaf0'], [1, 0, 'leaf1'], [1, 1, 'leaf0'], [2, 1, 'leaf0']],
@@ -422,7 +417,7 @@ export function leafShape() {
 }
 
 // A bar of reflected light on still water: one pixel tall, dithered out at both ends.
-export function glassShape(length, seed) {
+function glassShape(length, seed) {
   const px = [];
   for (let x = 0; x < length; x += 1) {
     const edge = Math.min(x, length - 1 - x);
@@ -434,7 +429,7 @@ export function glassShape(length, seed) {
 
 // A roller's crest: a lit row, broken here and there and dithered out at the ends, over a row
 // of its face; the near rows catch a little foam.
-export function crestShape(length, seed, rows = 2, near = 0) {
+function crestShape(length, seed, rows = 2, near = 0) {
   const px = [];
   for (let x = 0; x < length; x += 1) {
     const edge = Math.min(x, length - 1 - x);
@@ -452,7 +447,7 @@ export function crestShape(length, seed, rows = 2, near = 0) {
 // ragged top (each column a pixel up or not), spray thrown a pixel or two over it as it breaks,
 // the break spreading into foam that sinks as it goes, and a blank cell to rest on (it runs in
 // the '50' rhythm).
-export function capShape(length, seed) {
+function capShape(length, seed) {
   const w = length + 2;
   const h = 5;
   const top = (x) => (hash(seed, x, 20) > 0.68 ? 1 : 2);
@@ -477,7 +472,7 @@ export function capShape(length, seed) {
 }
 
 // Churn in one place: a cluster of foam round a lit core, in three shapes it steps through.
-export function foamShape(size, seed) {
+function foamShape(size, seed) {
   const w = Math.max(3, size);
   const h = Math.max(2, Math.round(size * 0.55));
   const cx = (w - 1) / 2; const cy = (h - 1) / 2;
@@ -498,7 +493,7 @@ export function foamShape(size, seed) {
 
 // A rise: a dimple, then a ring opening in steps (lit on its far side, its near side a tone
 // down), the widest dithered as it fades, and a blank cell.
-export function ringShape(size) {
+function ringShape(size) {
   const rx = Math.max(3, Math.round(size / 2));
   const ry = Math.max(1, Math.round(rx * 0.42));
   const w = rx * 2 + 1; const h = ry * 2 + 1;
@@ -513,7 +508,7 @@ export function ringShape(size) {
 }
 
 // Mud gas: a dot on the surface, swelling to a bubble with a lit cap, popping, gone.
-export function bubbleShape(size) {
+function bubbleShape(size) {
   const big = size >= 4;
   return shape(5, 4, [
     [[2, 3, 'mid']],
@@ -528,7 +523,7 @@ export function bubbleShape(size) {
 // horizontal strokes), close together at the band's heart and sparse at its edges and ends,
 // their tips dithered. One cell; it drifts a pixel at a time. `thin` (after dark) keeps every
 // other pixel.
-export function mistShape(w, h, seed, thin = false) {
+function mistShape(w, h, seed, thin = false) {
   const px = [];
   for (let y = 0; y < h; y += 1) {
     const heart = Math.min(y + 0.5, h - 0.5 - y) / (h / 2);
@@ -558,7 +553,7 @@ export function mistShape(w, h, seed, thin = false) {
 // pixel beside it). `tones`: [free end, middle, fixed end, shade]; `ragged`, how often a strand
 // steps a pixel aside (moss is ragged, a blade of grass nearly straight).
 export const SWAY = [0, 1, 2, 1, 0, -1, -2, -1];
-export function swayShape(strands, seed, from, tones, ragged = 0.14) {
+function swayShape(strands, seed, from, tones, ragged = 0.14) {
   const h = Math.max(...strands.map((s) => s.length));
   const reach = Math.max(...strands.map((s) => Math.abs(s.col) + Math.abs(s.lean || 0) + (s.wide ? 1 : 0))) + 2;
   const w = reach * 2 + 1; const mid = reach;
@@ -581,29 +576,29 @@ export function swayShape(strands, seed, from, tones, ragged = 0.14) {
   return shape(w, h, SWAY.map(cell));
 }
 // A clump of moss: a long two-pixel strand with a shorter one each side.
-export const mossClump = (length) => [{ col: 0, length, wide: true }, { col: 3, length: Math.round(length * 0.62) }, { col: -2, length: Math.round(length * 0.42) }];
+const mossClump = (length) => [{ col: 0, length, wide: true }, { col: 3, length: Math.round(length * 0.62) }, { col: -2, length: Math.round(length * 0.42) }];
 // A tuft of marsh grass: a tall blade and three shorter ones leaning out a little from one root.
-export const grassTuft = (height) => [{ col: 0, length: height, lean: 0 }, { col: -2, length: Math.round(height * 0.7), lean: -1 }, { col: 2, length: Math.round(height * 0.82), lean: 1 }, { col: 1, length: Math.round(height * 0.5), lean: 2 }];
+const grassTuft = (height) => [{ col: 0, length: height, lean: 0 }, { col: -2, length: Math.round(height * 0.7), lean: -1 }, { col: 2, length: Math.round(height * 0.82), lean: 1 }, { col: 1, length: Math.round(height * 0.5), lean: 2 }];
 
 // A glint: a fleck of the painting's light that flashes and is gone.
-export function glintShape(wide) {
+function glintShape(wide) {
   return wide
     ? shape(3, 1, [[[1, 0, 'hi']], [[0, 0, 'hi'], [1, 0, 'foam'], [2, 0, 'hi']], [[1, 0, 'mid']], []])
     : shape(1, 1, [[[0, 0, 'mid']], [[0, 0, 'foam']], [[0, 0, 'hi']], []]);
 }
 
 // A star twinkling on a painted one: one pixel, mostly dim, brightening now and then.
-export function starShape() {
+function starShape() {
   return shape(1, 1, ['star2', 'star2', 'star1', 'star0', 'star1', 'star2', 'star2', 'star2'].map((tone) => [[0, 0, tone]]));
 }
 
 // A firefly: one pixel that lights, glows, dims and goes dark.
-export function fireflyShape() {
+function fireflyShape() {
   return shape(1, 1, [[[0, 0, 'fly2']], [[0, 0, 'fly1']], [[0, 0, 'fly0']], [[0, 0, 'fly0']], [[0, 0, 'fly1']], []]);
 }
 
 // The last light on the horizon: a dash that lights, runs a pixel along and goes.
-export function gleamShape() {
+function gleamShape() {
   return shape(6, 1, [
     [[2, 0, 'gleam2'], [3, 0, 'gleam2']],
     [[1, 0, 'gleam1'], [2, 0, 'gleam0'], [3, 0, 'gleam0'], [4, 0, 'gleam1']],
@@ -915,7 +910,7 @@ export function planGleam(biome, season = null, period = 'day') {
 // of two-to-one pixel lines (the lie of the water squashes them), their corners nudged so the
 // lattice is not a grid and their sides broken here and there. The tile wraps: the corners on
 // its edges are shared with the next tile's.
-export function causticTile(w, h, seed) {
+function causticTile(w, h, seed) {
   const nudge = (i) => Math.round((hash(seed, i) - 0.5) * 4);
   const left = [0, Math.round(h / 2) + nudge(1)]; const right = [w, left[1]];
   const top = [Math.round(w / 2) + nudge(2), 0]; const bottom = [top[0], h];
@@ -1097,7 +1092,7 @@ function pathsFor(pixels) {
 }
 
 // A shape's pixels laid out as its strip (cell i shifted i cells right), in colours.
-export function shapePixels(s, colours) {
+function shapePixels(s, colours) {
   const out = [];
   s.cells.forEach((cell, i) => cell.forEach(([x, y, tone]) => out.push([x + i * s.w, y, colours[tone] || tone])));
   return out;

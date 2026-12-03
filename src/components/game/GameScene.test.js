@@ -8,7 +8,7 @@ import { TRAVEL_MS } from './TravelTransition';
 import {
   layoutFor, frameFor, landingX, reelX, waterSpan, castWindow, fightBand, placements, ART_PX, PAINT_H, CAMERA_ANGLER_MARGIN, stageX, stageY,
 } from '../../utils/sceneLayout';
-import { ANGLER_SPRITES, SPRITE_FRAME, FRAME_MS } from '../../utils/anglerSprites';
+import { ANGLER_SPRITES, FRAME_MS } from '../../utils/anglerSprites';
 import { pixelFishSize } from '../FishIllustration';
 
 const FULL = frameFor(480);

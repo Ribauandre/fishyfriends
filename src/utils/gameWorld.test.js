@@ -1,7 +1,7 @@
-import { rollSpecies, PITY_CAP, JUNK_ROSTER, sizeGrade, gradeCounts, rollSize, isNewRecord, sizeLabel, sizeFraction, lengthFraction, difficultyFor, NOCTURNAL, SPECIES_SIZE, SEASONS, inSeason, speciesWeight, rarityOf, rollJunk, isJunk, JUNK_CHANCE, RARITY_INFO } from './gameSpecies';
+import { rollSpecies, PITY_CAP, JUNK_ROSTER, sizeGrade, gradeCounts, rollSize, isNewRecord, sizeLabel, lengthFraction, difficultyFor, NOCTURNAL, SPECIES_SIZE, SEASONS, inSeason, speciesWeight, rarityOf, rollJunk, isJunk, JUNK_CHANCE, RARITY_INFO } from './gameSpecies';
 import { BIOMES, biomeUnlocked, CANYON_CHARTER_COST, charterFare, isRegular, REGULAR_FARE } from './gameBiomes';
 import { rebuildCost, rebuildBonus, effectiveLevel, MAX_REBUILDS } from './gameUpgrades';
-import { LURES, FLIES, FLY_ROD, luresFor, lureAllowedOn, hatchMatch, isFly } from './gameLures';
+import { LURES, FLY_ROD, luresFor, lureAllowedOn, hatchMatch, isFly } from './gameLures';
 
 // A random source that returns the given values in order (and the last one forever after).
 const sequence = (...values) => { let i = 0; return () => values[Math.min(i++, values.length - 1)]; };
@@ -32,15 +32,6 @@ test('sizes come from the species, skewed small, and read as inches', () => {
   expect(rollSize('shark', () => 0.5)).toBeGreaterThan(SPECIES_SIZE.shark[0]);
   expect(sizeLabel(23.46)).toBe('23.5 in');
   expect(rollSize('mystery', () => 0)).toBe(6);
-});
-
-test('a catch knows where it sits in its species, smallest to biggest', () => {
-  expect(sizeFraction('bluegill', 5)).toBe(0);
-  expect(sizeFraction('bluegill', 11)).toBe(1);
-  expect(sizeFraction('bluegill', 8)).toBe(0.5);
-  expect(sizeFraction('tarpon', 200)).toBe(1);
-  expect(sizeFraction('bluegill', undefined)).toBe(0.5);
-  expect(sizeFraction('nosuchfish', 12)).toBe(0.5);
 });
 
 test('a length sits on one scale for every fish, and a rarer fish is a wilder one', () => {
@@ -124,7 +115,7 @@ test('the canyon and the flats are the locked grounds, each dearer than the last
 });
 
 test('the fly box only opens on fly water, only with the fly rod, and holds the flies for that water', () => {
-  expect(FLIES.map((fly) => fly.key)).toEqual(['dryfly', 'nymph', 'streamer', 'shrimpfly']);
+  expect(Object.keys(LURES).filter(isFly)).toEqual(['dryfly', 'nymph', 'streamer', 'shrimpfly']);
   expect(FLY_ROD.cost).toBeGreaterThan(0);
   expect(BIOMES.river.flyWater).toBe('fresh');
   expect(BIOMES.mountainlake.flyWater).toBe('fresh');

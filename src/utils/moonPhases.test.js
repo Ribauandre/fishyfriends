@@ -92,7 +92,7 @@ describe('the moon of a day, at a place', () => {
 
 describe('the drawing', () => {
   // The lit part's outline: the disc's edge on the lit side, then the light's own edge back up.
-  const parts = (age) => { const [, outer, , rx, inner] = /^M8 0A8 8 0 0 ([01]) 8 16A([\d.]+) 8 0 0 ([01]) 8 0Z$/.exec(litPath(age, 16)).map((part, index) => (index === 2 ? Number(part) : part)); return { outer, rx: Number(/A([\d.]+) 8 0 0 [01] 8 0Z$/.exec(litPath(age, 16))[1]), inner: /A[\d.]+ 8 0 0 ([01]) 8 0Z$/.exec(litPath(age, 16))[1] }; };
+  const parts = (age) => { const [, outer] = /^M8 0A8 8 0 0 ([01]) 8 16A([\d.]+) 8 0 0 ([01]) 8 0Z$/.exec(litPath(age, 16)); return { outer, rx: Number(/A([\d.]+) 8 0 0 [01] 8 0Z$/.exec(litPath(age, 16))[1]), inner: /A[\d.]+ 8 0 0 ([01]) 8 0Z$/.exec(litPath(age, 16))[1] }; };
 
   test('lit on the right while it grows and on the left while it shrinks', () => {
     for (const age of [0.05, 0.125, 0.25, 0.4]) expect(parts(age).outer).toBe('1');

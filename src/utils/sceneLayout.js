@@ -21,8 +21,8 @@ export const BACKDROP_ROWS = Math.ceil(PAINT_H / ART_PX);
 // Rounds a painting-unit position onto the art grid, so a sprite's blocks line up with the
 // painting's instead of straddling them.
 export const snapArt = (p) => Math.round(Math.round(p / ART_PX) * ART_PX * 100) / 100;
-export const VIEW_W_MIN = 300;
-export const VIEW_W_MAX = 960;
+const VIEW_W_MIN = 300;
+const VIEW_W_MAX = 960;
 
 // Who stands where. The angler's feet are `angler`; each club member on the ground takes a slot,
 // `crew` (x offsets from his feet) on a row `crewY` units behind his (0: the same line). Pets
@@ -368,7 +368,7 @@ export function fightBand(layout) {
 // room for the callout sign at the foot of the stage, so the sign never lies over the zone
 // (FIGHT_BELOW).
 export const FIGHT_ABOVE = 15 * ART_PX;
-export const FIGHT_BELOW = 21 * ART_PX;
+const FIGHT_BELOW = 21 * ART_PX;
 export function fightBox(layout) {
   const [top, bottom] = fightBand(layout);
   return [round2(top - FIGHT_ABOVE), round2(bottom + FIGHT_BELOW)];
@@ -476,7 +476,7 @@ export function reelX(layout, pos, frame) {
 // would not have the width for it, or a wide stage the height.
 //
 // The margin at his back is where the cast and tension meters stand.
-export const FIGHT_PHASES = new Set(['waiting', 'hookset', 'reeling']);
+const FIGHT_PHASES = new Set(['waiting', 'hookset', 'reeling']);
 const CAMERA_ZOOM = [1.3, 1.5];
 export const CAMERA_ANGLER_MARGIN = 44;
 const CAMERA_HEADROOM = 8;

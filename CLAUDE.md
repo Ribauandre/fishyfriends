@@ -191,3 +191,5 @@ Required GitHub Actions config: `REACT_APP_SUPABASE_URL` and `REACT_APP_SUPABASE
 - The public route at `/` must stay compatible with static hosting (no server-side redirect dependency).
 - Keep fish illustrations as real art — no emoji or abstract glyphs as the primary fish visual.
 - Run both the test suite and a production build after any shared CSS, auth, routing, or deployment change.
+- When a feature or file goes, take what only it owned with it, in the same commit: its CSS classes and keyframes, `data-tour` targets, provider functions, assets in `src/assets/`, source art in `art/`, the export nothing else imports, and the lines about it here, in the README and in its guide. The build's lint catches an unused import or local; nothing catches an unused export, stylesheet rule or file.
+- The README is for people (installing the app, what it does, who can see what, the owner's Supabase and GitHub set-up). How the code works belongs here and in `guides/`, once.

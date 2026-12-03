@@ -9,10 +9,10 @@
 // species exclusively and costs tackle points to charter the boat — the same currency the
 // tackle shop spends on gear, just spent on the trip instead. Switching to another biome ends
 // the trip, so heading back offshore later means chartering again.
-export const OFFSHORE_CHARTER_COST = 50;
+const OFFSHORE_CHARTER_COST = 50;
 export const CANYON_CHARTER_COST = 80;
-export const FLATS_CHARTER_COST = 100;
-export const BAJA_CHARTER_COST = 120;
+const FLATS_CHARTER_COST = 100;
+const BAJA_CHARTER_COST = 120;
 // A charter ground's fare is the full price until you are a regular there — a record on
 // more than half of its roster — and half after, so the toll gates the first trips and
 // stops taxing the player who has already earned the ground.

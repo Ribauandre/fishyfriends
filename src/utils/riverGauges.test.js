@@ -1,7 +1,7 @@
 import {
   FRESH_FOR_MINUTES, GaugeDataError, LONGEST_CUSTOM_DAYS, METRICS, NORMAL, PERIODS, RECENT_HOURS, REPORTING_WITHIN_HOURS, USGS_API, averageTemperature,
   dayOf, dayOfYear, dayToMs, daysBetween, fetchContinuous, fetchDaily, fetchLatest, fetchMeasured, fetchNormals, formatReading, gaugeLink, groupByRiver,
-  hourly, localDay, newestOf, normalSeries, normalsFromFeature, overlayLastYear, parseGaugeName, periodRange, readCsv, readingAge, readingsOf,
+  localDay, newestOf, normalSeries, normalsFromFeature, overlayLastYear, parseGaugeName, periodRange, readCsv, readingAge, readingsOf,
   riverGroupKey, riverKey, searchGauges, seriesOf, shiftInstant, shiftYear, siteId, stateCode, stateName, temperatureText, thinned, yearBefore,
   yearBeforeMs,
 } from './riverGauges';
@@ -325,8 +325,8 @@ describe('the record as measured', () => {
     expect(await every(HOUR)).toEqual([40.4, 40.9]);
     const points = [0, 15, 30, 45, 60, 75, 180].map((minute) => ({ t: Date.UTC(2026, 10, 26, 0, minute), v: minute }));
     expect(thinned(points, 30 * 60 * 1000).map((point) => point.v)).toEqual([15, 45, 75, 180]);
-    expect(hourly(points).map((point) => point.v)).toEqual([45, 75, 180]);
-    expect(hourly([])).toEqual([]);
+    expect(thinned(points, HOUR).map((point) => point.v)).toEqual([45, 75, 180]);
+    expect(thinned([], HOUR)).toEqual([]);
   });
 
   test('one measurement out of the answer, and what each gauge is doing now', async () => {
