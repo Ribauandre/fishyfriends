@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Profile from './Profile';
 import { useAuth } from './context/AuthContext';
+import { announceCatches } from './utils/catchEvents';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -500,6 +501,17 @@ describe('your personal bests and species checklist', () => {
     await waitFor(() => expect(within(board).getByText('Carp').closest('.species-cell')).toHaveClass('is-caught'));
     expect(within(board).getByText('Striped Bass').closest('.species-cell')).toHaveClass('is-caught');
     expect(within(board).getByText('Bluegill').closest('.species-cell')).toHaveClass('is-missing');
+  });
+
+  test('a fish logged to this year\'s board while Profile is open is counted in Fish Bingo at once', async () => {
+    renderProfile();
+    const heading = screen.getByRole('button', { name: /species checklist/i });
+    const before = Number(heading.textContent.match(/(\d+) of \d+ species caught/)[1]);
+    const fish = { id: 'fy-9', user_id: 'user-1', month: 'July', species: 'Bluegill', caught_at: '2026-07-01' };
+    act(() => announceCatches('logged', [{ key: 'fishYear', label: 'Fish Year 2026', result: { catchEntry: fish } }]));
+    await waitFor(() => expect(heading).toHaveTextContent(`${before + 1} of`));
+    act(() => announceCatches('undone', [{ key: 'fishYear', label: 'Fish Year 2026', result: { catchEntry: fish } }]));
+    await waitFor(() => expect(heading).toHaveTextContent(`${before} of`));
   });
 
   test('a link to #fish-bingo opens the checklist', () => {

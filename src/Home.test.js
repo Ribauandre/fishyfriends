@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Home from './Home';
 import { useAuth } from './context/AuthContext';
+import { announceCatches } from './utils/catchEvents';
 import { audience } from './test-utils/reviewAudience';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -188,6 +189,34 @@ test('"No fish logged" on the to-do list opens the one catch form', async () => 
   renderHome();
   await userEvent.click(await screen.findByRole('button', { name: /no fish logged for/i }));
   expect(screen.getByRole('dialog', { name: /log a catch/i })).toBeInTheDocument();
+});
+
+// The header's Log a catch is on Home too. A fish logged with it used to leave "No fish logged
+// for December yet" on the list until the page was loaded again.
+test('a fish logged from the header ticks its rows off the list at once, and Undo puts them back', async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const month = now.toLocaleString('en-US', { month: 'long' });
+  const classic = { id: 't-9', name: 'Winter Classic', unit: 'in', starts_on: '2020-01-01', ends_on: '2999-01-01' };
+  const listTournamentEntries = jest.fn().mockResolvedValue([]);
+  useAuth.mockReturnValue(makeBaseAuth({ profile: { display_name: 'Andre', avatar_url: 'a.jpg', home_water: 'Raritan Bay' }, listTournaments: jest.fn().mockResolvedValue([classic]), listTournamentEntries }));
+  renderHome();
+  await screen.findByRole('button', { name: /no fish logged for/i });
+  expect(await screen.findByText("You haven't entered yet.")).toBeInTheDocument();
+
+  const said = [
+    { key: 'fishYear', label: 'Fish Year', result: { catchEntry: { id: 'fy-9', user_id: 'user-1', year: now.getFullYear(), month, species: 'Tautog', caught_at: today } } },
+    { key: 'tournament:t-9', label: 'Winter Classic', result: { entry: { id: 'e-9', user_id: 'user-1' } } },
+  ];
+  act(() => announceCatches('logged', said));
+  await waitFor(() => expect(screen.queryByRole('button', { name: /no fish logged for/i })).toBeNull());
+  expect(screen.getByText(/You're on the board/)).toBeInTheDocument();
+
+  // Taken back: the board is asked again, since an earlier entry of theirs might still stand.
+  await act(async () => { announceCatches('undone', said); });
+  expect(await screen.findByRole('button', { name: /no fish logged for/i })).toBeInTheDocument();
+  expect(await screen.findByText("You haven't entered yet.")).toBeInTheDocument();
+  expect(listTournamentEntries).toHaveBeenLastCalledWith('t-9');
 });
 
 test('the dock report carries today\'s date, not a fixed one', () => {

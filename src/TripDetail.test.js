@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import TripDetail from './TripDetail';
 import { useAuth } from './context/AuthContext';
+import { announceCatches } from './utils/catchEvents';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -549,6 +550,18 @@ describe('trip catches', () => {
     await waitFor(() => expect(deleteTripCatch).toHaveBeenCalledWith('c1'));
     expect(listFishPlaces).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: /delete this catch/i })).toBeNull();
+  });
+
+  test('a fish logged to this trip from the header goes straight on its list, and into the links under the title', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({ getTrip: jest.fn().mockResolvedValue(started) }));
+    renderDetail();
+    await screen.findByText('Nothing logged yet.');
+    const fish = { id: 'c9', trip_id: 'trip-1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 22, created_at: '2026-10-10T10:00:00Z' };
+    act(() => announceCatches('logged', [{ key: 'trip:trip-1', label: 'Montauk run', result: { tripCatch: fish } }, { key: 'trip:another', label: 'Another trip', result: { tripCatch: { ...fish, id: 'c10' } } }]));
+    await waitFor(() => expect(document.querySelectorAll('.trip-catch-grid li')).toHaveLength(1));
+    expect(within(screen.getByRole('navigation', { name: /on this page/i })).getByText('Catches').closest('a')).toHaveTextContent('1 logged');
+    act(() => announceCatches('undone', [{ key: 'trip:trip-1', label: 'Montauk run', result: { tripCatch: fish } }]));
+    await waitFor(() => expect(document.querySelector('.trip-catch-grid')).toBeNull());
   });
 
   test('someone not on the trip sees the recap but cannot log', async () => {

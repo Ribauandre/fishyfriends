@@ -10,6 +10,7 @@ import { homeAgenda } from './utils/homeAgenda';
 import { backupConcern, backupDay } from './utils/backupStatus';
 import { localToday } from './components/TripFormModal';
 import LogCatchModal from './components/LogCatchModal';
+import { catchAt, useCatchEvents } from './utils/catchEvents';
 import YearOfFishBanner from './components/YearOfFishBanner';
 
 function randomHeroSpecies() {
@@ -99,6 +100,28 @@ export default function Home({ today = localToday() }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A fish logged while Home is open (the header's button is on every page) ticks its rows off
+  // the list at once: this month's Fish Year fish, a tournament not yet entered. One taken back
+  // with Undo puts them back: the tournament's board is read again, since an earlier entry may stand.
+  useCatchEvents({
+    onLogged: (results) => {
+      const fish = catchAt(results, 'fishYear')?.result.catchEntry;
+      if (fish) setFishYearCatches((previous) => (previous.some((row) => row.id === fish.id) ? previous : [...previous, fish]));
+      const entered = results.filter((entry) => entry.key.startsWith('tournament:')).map((entry) => entry.key.slice('tournament:'.length));
+      if (entered.length) setMyTournamentIds((previous) => [...new Set([...previous, ...entered])]);
+    },
+    onUndone: (results) => {
+      const fish = catchAt(results, 'fishYear')?.result.catchEntry;
+      if (fish) setFishYearCatches((previous) => previous.filter((row) => row.id !== fish.id));
+      for (const id of results.filter((entry) => entry.key.startsWith('tournament:')).map((entry) => entry.key.slice('tournament:'.length))) {
+        Promise.resolve(listTournamentEntries(id)).then((board) => {
+          const stillIn = (board || []).some((entry) => entry.user_id === user?.id);
+          setMyTournamentIds((previous) => (stillIn ? [...new Set([...previous, id])] : previous.filter((one) => one !== id)));
+        }).catch(() => {});
+      }
+    },
+  });
+
   const agenda = homeAgenda({ today, userId: user?.id, profile, fishYear: FISH_YEAR, myFishYearCatches: fishYearCatches.filter((row) => row.user_id === user?.id), invites, trips, tournaments, myTournamentIds, waitingToJoin, passwordWarning, photosOpen, liveChannelsOpen, backups: backupStatus ? backupConcern(backupStatus) : '', backupsSince: backupDay(backupStatus?.lastRun?.finishedAt) });
   const dateLabel = new Date(`${today}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
 
@@ -114,5 +137,5 @@ export default function Home({ today = localToday() }) {
     <span className="license-reminder-icon" aria-hidden="true">⚠</span>
     <p>{licenseAlerts.map((entry, index) => <React.Fragment key={entry.license.id}>{index > 0 ? ', ' : ''}<strong>{entry.license.state}</strong> license {entry.status === 'expired' ? 'has expired' : entry.label.toLowerCase()}</React.Fragment>)}</p>
     <span className="license-reminder-go">Manage licenses →</span>
-  </Link>}<section className="welcome-banner"><div><span className="eyebrow">DOCK REPORT · {dateLabel}</span><ShakyHeadline text={`Look who dragged themselves in, ${name}.`} /><Link className="text-link" to="/fish-year">See the board →</Link></div><div className="fishing-scene" aria-hidden="true"><FishIllustration species={heroSpecies} className="hero-sticker" /></div></section><section className="table-card home-agenda"><div className="section-heading"><div><span className="eyebrow">ON YOUR PLATE</span><h2>What needs you</h2></div></div>{agenda.length === 0 ? <p className="month-empty">You're all caught up. Go fishing.</p> : <ul className="home-agenda-list">{agenda.map((item) => <li key={item.key}>{item.action === 'log' ? <button type="button" className="home-agenda-item" onClick={() => setLogging(true)}><strong>{item.title}</strong><span>{item.detail}</span><em aria-hidden="true">＋</em></button> : <Link className="home-agenda-item" to={item.to}><strong>{item.title}</strong><span>{item.detail}</span><em aria-hidden="true">→</em></Link>}</li>)}</ul>}</section><YearOfFishBanner today={today} userId={user?.id} isAdmin={isAdmin} /><FishingConditions /><ActivityFeed activity={activity} loading={activityLoading} />{logging && <LogCatchModal onClose={() => setLogging(false)} onLogged={(results) => { const logged = results.find((entry) => entry.key === 'fishYear'); if (logged) setFishYearCatches((previous) => [...previous, logged.result.catchEntry]); }} />}</main>;
+  </Link>}<section className="welcome-banner"><div><span className="eyebrow">DOCK REPORT · {dateLabel}</span><ShakyHeadline text={`Look who dragged themselves in, ${name}.`} /><Link className="text-link" to="/fish-year">See the board →</Link></div><div className="fishing-scene" aria-hidden="true"><FishIllustration species={heroSpecies} className="hero-sticker" /></div></section><section className="table-card home-agenda"><div className="section-heading"><div><span className="eyebrow">ON YOUR PLATE</span><h2>What needs you</h2></div></div>{agenda.length === 0 ? <p className="month-empty">You're all caught up. Go fishing.</p> : <ul className="home-agenda-list">{agenda.map((item) => <li key={item.key}>{item.action === 'log' ? <button type="button" className="home-agenda-item" onClick={() => setLogging(true)}><strong>{item.title}</strong><span>{item.detail}</span><em aria-hidden="true">＋</em></button> : <Link className="home-agenda-item" to={item.to}><strong>{item.title}</strong><span>{item.detail}</span><em aria-hidden="true">→</em></Link>}</li>)}</ul>}</section><YearOfFishBanner today={today} userId={user?.id} isAdmin={isAdmin} /><FishingConditions /><ActivityFeed activity={activity} loading={activityLoading} />{logging && <LogCatchModal onClose={() => setLogging(false)} />}</main>;
 }

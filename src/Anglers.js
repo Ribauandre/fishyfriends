@@ -6,6 +6,7 @@ import AnglerBestItem from './components/AnglerBestItem';
 import Photo from './components/Photo';
 import { applySpotChange } from './utils/catchSpots';
 import { useFishRemoval } from './components/FishRemoval';
+import { catchAt, useCatchEvents } from './utils/catchEvents';
 
 function AnglerCard({ profile, personalBests, isYou, onDelete, highlightBestId, highlightCommentId, onSpotChange }) {
   const containsHighlight = personalBests.some((best) => best.id === highlightBestId);
@@ -52,6 +53,20 @@ export default function Anglers() {
   const [searchParams] = useSearchParams();
   const highlightBestId = searchParams.get('best');
   const highlightCommentId = searchParams.get('comment');
+
+  // A personal best logged from the header while this page is open goes straight into your own
+  // row (in the place of the best it replaced, if it replaced one); one taken back comes out.
+  const mine = (change) => setRoster((previous) => previous && previous.map((entry) => (entry.profile.id === user.id ? { ...entry, personalBests: change(entry.personalBests) } : entry)));
+  useCatchEvents({
+    onLogged: (results) => {
+      const best = catchAt(results, 'personalBest')?.result.bestEntry;
+      if (best) mine((bests) => (bests.some((one) => one.id === best.id) ? bests.map((one) => (one.id === best.id ? best : one)) : [...bests, best]));
+    },
+    onUndone: (results) => {
+      const best = catchAt(results, 'personalBest')?.result.bestEntry;
+      if (best) mine((bests) => bests.filter((one) => one.id !== best.id));
+    },
+  });
 
   // A best that also counts somewhere else (Fish Year, a tournament, a trip) asks about those first.
   const removal = useFishRemoval();

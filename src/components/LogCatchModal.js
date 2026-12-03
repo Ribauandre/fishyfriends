@@ -10,11 +10,13 @@ import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeath
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
 import { checkCatch, eligibleDestinations, monthFromDate, newFishId, sizeLabel } from '../utils/catchDestinations';
+import { announceCatches } from '../utils/catchEvents';
 
 // The one form for logging a fish. It asks where the catch counts — Fish Year, a personal
 // best, a tournament running that day, a trip you're on — and writes it to each, so one fish
 // is entered once. `preset` ticks a place to start with (the page it was opened from); once
-// saved, `onLogged` gets what was written so that page can show it without a refetch.
+// saved, what was written is announced (utils/catchEvents.js), so whatever page is under the
+// form can show it without a refetch — whether its own button opened the form or the header's.
 // `preset.date` starts the date inside a tournament's or trip's window when today isn't.
 //
 // A photo that says where it was taken (a phone's photos mostly do) offers that as the
@@ -33,10 +35,10 @@ import { checkCatch, eligibleDestinations, monthFromDate, newFishId, sizeLabel }
 // Every row one press of "Make it official" writes carries the same `fish_id`, so the fish can
 // be taken off every board at once later (components/FishRemoval.js). And straight away: the
 // screen that says where it went has an Undo, which deletes what was just written and comes
-// back to the form as it was filled in (`onUndone` tells the page, as `onLogged` did). One
+// back to the form as it was filled in (and announces what it took back, the same way). One
 // thing can't be undone — a personal best that replaced an older one, whose photo is already
 // gone — and Undo says so and leaves it.
-export default function LogCatchModal({ preset = {}, onClose, onLogged, onUndone }) {
+export default function LogCatchModal({ preset = {}, onClose }) {
   const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
   const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), weatherOff: false }));
   const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
@@ -152,7 +154,7 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged, onUndone
     savingRef.current = false;
     setSaving(false);
     if (logged.length) {
-      onLogged?.(logged.map(({ key, label, result }) => ({ key, label, result })));
+      announceCatches('logged', logged.map(({ key, label, result }) => ({ key, label, result })));
       setDone((previous) => [...previous, ...logged]);
       // What went through is unticked, so trying again only retries what failed.
       setPicks((previous) => ({
@@ -181,7 +183,7 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged, onUndone
       if (result?.error) stuck.push(job); else back.push(job);
     }
     setUndoing(false);
-    if (back.length) onUndone?.(back.map(({ key, label, result }) => ({ key, label, result })));
+    announceCatches('undone', back.map(({ key, label, result }) => ({ key, label, result })));
     setPicks((previous) => ({
       fishYear: previous.fishYear || back.some((job) => job.key === 'fishYear'),
       personalBest: previous.personalBest || back.some((job) => job.key === 'personalBest'),
