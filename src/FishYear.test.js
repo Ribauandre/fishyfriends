@@ -1,9 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FishYear from './FishYear';
 import { useAuth } from './context/AuthContext';
+import Navbar from './components/Navbar';
+import { announceCatches } from './utils/catchEvents';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -589,5 +591,70 @@ describe('spot caught', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^done/i }));
     expect(auth.logFishYearCatch).toHaveBeenCalled();
     await waitFor(() => expect(labelOn('Carp')).toHaveTextContent(/private/i));
+  });
+});
+
+// The header's "Log a catch" is on every page, and its form is not this page's. A fish logged
+// with it used to be on the board only after a reload.
+describe('a fish logged while the board is open, from the header', () => {
+  const mine = { id: 'fy-1', user_id: 'user-1', month: 'December', species: 'Striped Bass', angler_name: 'Me', caught_at: '2026-12-01', photo_url: '' };
+  const fresh = { id: 'fy-2', user_id: 'user-1', month: 'December', species: 'Tautog', angler_name: 'Me', caught_at: '2026-12-02', photo_url: '' };
+  const said = (catchEntry) => [{ key: 'fishYear', label: 'Fish Year 2026', result: { catchEntry } }];
+
+  test('goes straight on the board, with its month open', async () => {
+    renderFishYear('/fish-year', '2026-03-10');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    expect(screen.getByText('0 of 12 months caught')).toBeInTheDocument();
+    act(() => announceCatches('logged', said(fresh)));
+    expect(await screen.findByText('Tautog', { selector: '.catch-card-species' })).toBeInTheDocument();
+    expect(screen.getByText('December').closest('.month-card-header')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('1 of 12 months caught')).toBeInTheDocument();
+  });
+
+  test('a second fish in a month opens its angler\'s fold, so it is seen to have landed', async () => {
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue([mine]) });
+    renderFishYear('/fish-year', '2026-12-03');
+    await screen.findByText('Striped Bass', { selector: '.catch-card-species' });
+    act(() => announceCatches('logged', said(fresh)));
+    const fold = await screen.findByRole('button', { name: /2 fish logged this month/i });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Tautog', { selector: '.catch-card-species' })).toBeInTheDocument();
+  });
+
+  test('is not put on twice if it is said twice, and comes off when it is taken back', async () => {
+    renderFishYear('/fish-year', '2026-12-03');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    act(() => { announceCatches('logged', said(fresh)); announceCatches('logged', said(fresh)); });
+    await screen.findByText('Tautog', { selector: '.catch-card-species' });
+    expect(document.querySelectorAll('.catch-card-species')).toHaveLength(1);
+    act(() => announceCatches('undone', said(fresh)));
+    await waitFor(() => expect(document.querySelector('.catch-card-species')).toBeNull());
+    expect(screen.getByText('0 of 12 months caught')).toBeInTheDocument();
+  });
+
+  test('a fish that went somewhere else (a trip, a personal best) changes nothing here', async () => {
+    renderFishYear('/fish-year', '2026-12-03');
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    act(() => announceCatches('logged', [{ key: 'trip:t1', label: 'Montauk run', result: { tripCatch: { id: 'c-1' } } }, { key: 'personalBest', label: 'Personal best', result: { bestEntry: { id: 'pb-1' } } }]));
+    expect(document.querySelector('.catch-card-species')).toBeNull();
+  });
+
+  test('end to end: logged with the header\'s own button, it is on the board when the form closes', async () => {
+    const logFishYearCatch = jest.fn().mockResolvedValue({ error: null, catchEntry: { ...fresh, month: 'December' } });
+    useAuth.mockReturnValue({ ...makeBaseAuth(), isMember: true, profile: { display_name: 'Me', avatar_url: '' }, logFishYearCatch, listNotifications: jest.fn().mockResolvedValue([]), markNotificationRead: jest.fn(), markAllNotificationsRead: jest.fn() });
+    render(<MemoryRouter initialEntries={['/fish-year']}><Navbar /><FishYear today="2026-12-03" /></MemoryRouter>);
+    await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' }));
+    const form = await screen.findByRole('dialog', { name: /log a catch/i });
+    const date = form.querySelector('input[type="date"]');
+    await userEvent.clear(date); await userEvent.type(date, '2026-12-02');
+    await userEvent.type(within(form).getByRole('combobox'), 'Tautog');
+    await userEvent.click(screen.getByRole('option', { name: 'Tautog' }));
+    await userEvent.click(within(form).getByRole('button', { name: /make it official/i }));
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(screen.getByText('Tautog', { selector: '.catch-card-species' })).toBeInTheDocument();
+    await userEvent.click(within(done).getByRole('button', { name: /done/i }));
+    expect(screen.getByText('Tautog', { selector: '.catch-card-species' })).toBeInTheDocument();
+    expect(screen.getByText('1 of 12 months caught')).toBeInTheDocument();
   });
 });

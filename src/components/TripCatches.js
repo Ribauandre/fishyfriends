@@ -4,6 +4,7 @@ import FishIllustration from './FishIllustration';
 import Photo from './Photo';
 import LogCatchModal from './LogCatchModal';
 import { useFishRemoval } from './FishRemoval';
+import { catchAt, useCatchEvents } from '../utils/catchEvents';
 import SpotCaught from './SpotCaught';
 import CatchWeather from './CatchWeather';
 import speciesIcon from '../utils/speciesOptions';
@@ -27,6 +28,19 @@ export default function TripCatches({ trip, canLog, isCreator, onTally }) {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.id]);
+
+  // A fish logged to this trip while its page is open, by its own button or the header's, goes
+  // straight on the list; one taken back with Undo comes straight off.
+  useCatchEvents({
+    onLogged: (results) => {
+      const fish = catchAt(results, `trip:${trip.id}`)?.result.tripCatch;
+      if (fish) setCatches((previous) => ((previous || []).some((c) => c.id === fish.id) ? previous : [...(previous || []), fish]));
+    },
+    onUndone: (results) => {
+      const fish = catchAt(results, `trip:${trip.id}`)?.result.tripCatch;
+      if (fish) setCatches((previous) => (previous || []).filter((c) => c.id !== fish.id));
+    },
+  });
 
   // Your own catch that also counts somewhere else (Fish Year, a personal best, a tournament)
   // asks about those first. The organiser taking down somebody else's catch takes down only this one.
@@ -81,13 +95,7 @@ export default function TripCatches({ trip, canLog, isCreator, onTally }) {
         {(c.user_id === user?.id || isCreator) && <button className="license-remove" type="button" onClick={() => handleDelete(c.id)} aria-label={`Delete ${c.angler_name}'s ${c.species}`}>×</button>}
       </li>)}
     </ul>}
-    {logging && <LogCatchModal preset={{ tripId: trip.id, date: dateWithin(localToday(), trip.starts_on, trip.ends_on) }} onClose={() => setLogging(false)} onLogged={(results) => {
-      const logged = results.find((entry) => entry.key === `trip:${trip.id}`);
-      if (logged) setCatches((previous) => [...(previous || []), logged.result.tripCatch]);
-    }} onUndone={(results) => {
-      const undone = results.find((entry) => entry.key === `trip:${trip.id}`);
-      if (undone) setCatches((previous) => (previous || []).filter((c) => c.id !== undone.result.tripCatch?.id));
-    }} />}
+    {logging && <LogCatchModal preset={{ tripId: trip.id, date: dateWithin(localToday(), trip.starts_on, trip.ends_on) }} onClose={() => setLogging(false)} />}
     {removal.dialog}
   </section>;
 }

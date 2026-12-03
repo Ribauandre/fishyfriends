@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Anglers from './Anglers';
 import { useAuth } from './context/AuthContext';
+import { announceCatches } from './utils/catchEvents';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -259,4 +260,22 @@ describe('spot caught', () => {
     expect(labelOn('Striped Bass')).toBeNull();
     expect(bestOf('Striped Bass')).toBeInTheDocument();
   });
+});
+
+test('a personal best logged from the header goes into your own row, in the place of the one it replaced', async () => {
+  renderAnglers();
+  const mine = () => screen.getByText('Andre').closest('.angler-card').querySelector('.angler-best-count').textContent;
+  const kevins = () => screen.getByText('Kevin').closest('.angler-card').querySelector('.angler-best-count').textContent;
+  await screen.findByText('Andre');
+  expect(mine()).toBe('1 PB');
+  const said = (bestEntry) => [{ key: 'personalBest', label: 'Personal best', result: { bestEntry } }];
+  act(() => announceCatches('logged', said({ id: 'pb-9', user_id: 'user-1', species: 'Fluke', size_label: '22 in', caught_at: '2026-07-01', photo_url: '' })));
+  await waitFor(() => expect(mine()).toBe('2 PBs'));
+  // The same best written over (a bigger striper): still two, not three.
+  act(() => announceCatches('logged', said({ id: 'pb-1', user_id: 'user-1', species: 'Striped Bass', size_label: '41 in', caught_at: '2026-07-02', photo_url: '' })));
+  expect(mine()).toBe('2 PBs');
+  act(() => announceCatches('undone', said({ id: 'pb-9' })));
+  await waitFor(() => expect(mine()).toBe('1 PB'));
+  // Nobody else's row is touched.
+  expect(kevins()).toBe('1 PB');
 });

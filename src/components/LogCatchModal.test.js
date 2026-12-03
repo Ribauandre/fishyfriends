@@ -6,6 +6,7 @@ import LogCatchModal from './LogCatchModal';
 import { useAuth } from '../context/AuthContext';
 import { jpegWithExif } from '../test-utils/photoBytes';
 import { fetchCatchWeather } from '../utils/catchWeather';
+import { onCatches } from '../utils/catchEvents';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
 // What Open-Meteo says of a place and a day is the fetcher's own business
@@ -41,10 +42,17 @@ async function fillCatch({ date = '2026-07-11', species = 'Carp' } = {}) {
   await userEvent.click(screen.getByRole('option', { name: species }));
 }
 
+// The form says what it wrote, and what an Undo took back, to whatever page is listening
+// (utils/catchEvents.js): here the test listens, as a page would.
+let stopListening = () => {};
+afterEach(() => { stopListening(); stopListening = () => {}; });
 function renderModal(props = {}) {
   const onLogged = jest.fn();
-  render(<MemoryRouter><LogCatchModal onClose={jest.fn()} onLogged={onLogged} {...props} /></MemoryRouter>);
-  return { onLogged };
+  const onUndone = jest.fn();
+  stopListening();
+  stopListening = onCatches((kind, results) => (kind === 'logged' ? onLogged : onUndone)(results));
+  render(<MemoryRouter><LogCatchModal onClose={jest.fn()} {...props} /></MemoryRouter>);
+  return { onLogged, onUndone };
 }
 
 test('one fish, logged once, lands everywhere it was ticked', async () => {
@@ -141,9 +149,10 @@ describe('undo, on the screen that says where it went', () => {
   test('takes the fish off every place it went, tells the page, and comes back to the form as it was', async () => {
     const auth = makeAuth(deleters());
     useAuth.mockReturnValue(auth);
-    const onUndone = jest.fn();
-    renderModal({ onUndone });
+    const { onLogged, onUndone } = renderModal();
     const done = await logEverywhere();
+    expect(onUndone).not.toHaveBeenCalled();
+    expect(onLogged).toHaveBeenCalledTimes(1);
     await userEvent.click(within(done).getByRole('button', { name: 'Undo' }));
 
     const form = await screen.findByRole('dialog', { name: /log a catch/i });
@@ -197,8 +206,7 @@ describe('undo, on the screen that says where it went', () => {
   test('a place it couldn\'t be taken back from is named, and the rest still are', async () => {
     const auth = makeAuth({ ...deleters(), deleteTripCatch: jest.fn().mockResolvedValue({ error: new Error('offline') }) });
     useAuth.mockReturnValue(auth);
-    const onUndone = jest.fn();
-    renderModal({ onUndone });
+    const { onUndone } = renderModal();
     await fillCatch();
     await userEvent.click(await screen.findByRole('checkbox', { name: /montauk run/i }));
     await userEvent.click(screen.getByRole('button', { name: /make it official/i }));

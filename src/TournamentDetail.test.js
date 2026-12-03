@@ -1,9 +1,10 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import TournamentDetail from './TournamentDetail';
 import { useAuth } from './context/AuthContext';
+import { announceCatches } from './utils/catchEvents';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
@@ -251,4 +252,19 @@ describe('spot caught', () => {
     await userEvent.click(rowOf('Kevin').querySelector('.catch-weather'));
     expect(screen.getByRole('dialog', { name: "Weather: Kevin's Fluke" })).toBeInTheDocument();
   });
+});
+
+test('an entry logged from the header goes straight on the board in its place, and Undo takes it off', async () => {
+  useAuth.mockReturnValue(makeBaseAuth({ listTournamentEntries: jest.fn().mockResolvedValue([{ id: 'e-1', tournament_id: 't-1', user_id: 'u2', angler_name: 'Kevin', species: 'Fluke', size: 20, photo_url: '' }]) }));
+  renderDetail();
+  await screen.findByText('Kevin');
+  const entry = { id: 'e-9', tournament_id: 't-1', user_id: 'user-1', angler_name: 'Andre', species: 'Fluke', size: 24, photo_url: '' };
+  act(() => announceCatches('logged', [{ key: 'tournament:t-1', label: 'Fall Fluke Classic', result: { entry } }, { key: 'tournament:other', label: 'Another', result: { entry: { ...entry, id: 'e-10' } } }]));
+  await screen.findByText('Andre');
+  // Biggest first: 24 inches goes above 20, and the other tournament's entry isn't here at all.
+  const names = [...document.querySelectorAll('.tournament-entry-row, .leaderboard-row, tr, li')].map((node) => node.textContent).filter((text) => /Andre|Kevin/.test(text));
+  expect(names.findIndex((text) => text.includes('Andre'))).toBeLessThan(names.findIndex((text) => text.includes('Kevin')));
+  act(() => announceCatches('undone', [{ key: 'tournament:t-1', label: 'Fall Fluke Classic', result: { entry } }]));
+  await waitFor(() => expect(screen.queryByText('Andre')).toBeNull());
+  expect(screen.getByText('Kevin')).toBeInTheDocument();
 });

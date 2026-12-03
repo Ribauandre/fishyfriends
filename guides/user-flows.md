@@ -44,7 +44,7 @@ It was written in December 2026 from the code and from walking the built site at
 ### 7. Log a fish
 - **Starts:** "Log a catch" in the header, from any page. Also: Home's "No fish logged for December yet"; Fish Year's "Log a catch"; Profile's "Log a personal best"; a tournament's "Log an entry"; a trip's "Log a fish". All six open the one form (`components/LogCatchModal.js`): the header's with Fish Year ticked, each page's with its own place ticked instead.
 - **Steps:** photo (optional; its date fills in the date, and if it says where it was taken the form shows that on a map as the "spot caught", shared or private or left off, and looks up the weather there) → date → species (a list, or typed) → length and weight (optional, except the unit a ticked tournament is measured in) → "Where it counts": Fish Year, Personal best, each tournament running on that date, each trip you are on over that date → "Make it official" → a list of where it went → Done, or **Undo**.
-- **Ends:** on the page it was opened from, with the fish on each board ticked. A place that failed stays ticked for a retry.
+- **Ends:** on the page it was opened from, with the fish on each board ticked, and on that page at once if it is one that shows catches (Home's list, the board, a tournament, a trip, your row on Crew, Fish Bingo): no reload, whichever button opened the form. A place that failed stays ticked for a retry.
 - **Undo** takes back what was just written and returns to the form, still filled in and ticked, to be put right and made official again. A personal best that replaced an older one stays (the old one can't be brought back), and the form says so.
 - **Note:** one fish becomes one row per place, tied together by one id (see use case 10).
 

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from './context/AuthContext';
 import LogCatchModal from './components/LogCatchModal';
 import { useFishRemoval } from './components/FishRemoval';
+import { catchAt, useCatchEvents } from './utils/catchEvents';
 import { localToday } from './components/TripFormModal';
 import { dateWithin } from './utils/catchDestinations';
 import TournamentEntries from './components/TournamentEntries';
@@ -50,6 +51,19 @@ export default function TournamentDetail() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]);
+
+  // An entry logged while this page is open, by its own button or the header's, goes straight on
+  // the board in its place; one taken back with Undo comes straight off.
+  useCatchEvents({
+    onLogged: (results) => {
+      const entry = catchAt(results, `tournament:${tournamentId}`)?.result.entry;
+      if (entry) setEntries((previous) => (previous.some((one) => one.id === entry.id) ? previous : [entry, ...previous].sort((a, b) => b.size - a.size)));
+    },
+    onUndone: (results) => {
+      const entry = catchAt(results, `tournament:${tournamentId}`)?.result.entry;
+      if (entry) setEntries((previous) => previous.filter((one) => one.id !== entry.id));
+    },
+  });
 
   // An entry that also counts somewhere else (Fish Year, a personal best, a trip) asks about those first.
   const removal = useFishRemoval();
@@ -110,13 +124,7 @@ export default function TournamentDetail() {
 
     {isCreator && <p className="tournament-danger-zone"><button type="button" className="button button-danger" onClick={() => setConfirmingDelete(true)}>Delete this tournament</button></p>}
 
-    {showForm && <LogCatchModal preset={{ tournamentId: tournament.id, date: dateWithin(localToday(), tournament.starts_on, tournament.ends_on) }} onClose={() => setShowForm(false)} onLogged={(results) => {
-      const logged = results.find((entry) => entry.key === `tournament:${tournament.id}`);
-      if (logged) setEntries((previous) => [logged.result.entry, ...previous].sort((a, b) => b.size - a.size));
-    }} onUndone={(results) => {
-      const undone = results.find((entry) => entry.key === `tournament:${tournament.id}`);
-      if (undone) setEntries((previous) => previous.filter((entry) => entry.id !== undone.result.entry?.id));
-    }} />}
+    {showForm && <LogCatchModal preset={{ tournamentId: tournament.id, date: dateWithin(localToday(), tournament.starts_on, tournament.ends_on) }} onClose={() => setShowForm(false)} />}
     {removal.dialog}
     {confirmingDelete && <DeleteTournamentModal tournamentName={tournament.name} deleting={deleting} onCancel={() => setConfirmingDelete(false)} onConfirm={handleDeleteTournament} />}
   </main>;

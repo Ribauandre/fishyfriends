@@ -16,6 +16,7 @@ import { FISH_YEAR } from './constants';
 import { OUT_ARROW } from './utils/glyphs';
 import { placeForHomeWater } from './utils/homeWater';
 import { useFishRemoval } from './components/FishRemoval';
+import { catchAt, useCatchEvents } from './utils/catchEvents';
 
 function licenseStatusBadgeClass(status) {
   if (status === 'expired') return 'status-badge status-badge-danger';
@@ -206,6 +207,19 @@ function YouPage() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Fish Bingo counts this year's board: a fish logged to it while this page is open is counted
+  // at once, and one taken back is uncounted. (The bests themselves are the provider's.)
+  useCatchEvents({
+    onLogged: (results) => {
+      const fish = catchAt(results, 'fishYear')?.result.catchEntry;
+      if (fish) setMyFishYear((previous) => (previous.some((row) => row.id === fish.id) ? previous : [...previous, fish]));
+    },
+    onUndone: (results) => {
+      const fish = catchAt(results, 'fishYear')?.result.catchEntry;
+      if (fish) setMyFishYear((previous) => previous.filter((row) => row.id !== fish.id));
+    },
+  });
 
   // A best that also counts somewhere else (Fish Year, a tournament, a trip) asks about those
   // first; and if it comes off this year's board too, Fish Bingo below is counted again.
