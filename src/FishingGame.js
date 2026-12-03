@@ -1043,13 +1043,14 @@ export default function FishingGame({ clock = () => new Date() }) {
                 : <button type="button" className="button button-quiet" disabled={flyRodBusy} onClick={handleFlyRodPurchase}>Buy · {FLY_ROD.cost} pts</button>}
             </div>
           </section>
-          <section className="shop-board" aria-label="Bounty board">
-            <span className="eyebrow">BOUNTY BOARD</span>
+          {/* (Not a "bounty": that word is Cap'n Ray's weekly asks, on the Quests board.) */}
+          <section className="shop-board" aria-label="Real catches">
+            <span className="eyebrow">REAL CATCHES</span>
             <div className="quest-card">
-              <strong>Real catches pay here</strong>
+              <strong>Your logbook pays here</strong>
               <p>Every fish you log for Fish Year is worth {bounties[0]?.points || 15} tackle points at the counter, once.</p>
               <span className="quest-progress">{bounties.length === 0 ? 'Nothing new to claim' : `${bounties.length} to claim · ${bounties.length * (bounties[0]?.points || 15)} pts`}</span>
-              <button type="button" className="button button-quiet" disabled={bounties.length === 0 || bountyBusy} onClick={handleBountyClaim}>Claim bounty</button>
+              <button type="button" className="button button-quiet" disabled={bounties.length === 0 || bountyBusy} onClick={handleBountyClaim}>Cash them in</button>
             </div>
           </section>
         </div>
@@ -1119,7 +1120,8 @@ export default function FishingGame({ clock = () => new Date() }) {
                   <strong>{record && unlocked ? speciesLabel(species) : '???'}</strong>
                   <span className="almanac-meta">
                     <i className="rarity-dot" style={{ background: RARITY_INFO[rarity].color }} title={RARITY_INFO[rarity].label} />
-                    {record ? `Best ${sizeLabel(record.size_in)}` : RARITY_INFO[rarity].label}
+                    {/* How big is the trophy case's to say (one card a species); here a landed fish wears its grade. */}
+                    {RARITY_INFO[rarity].label}
                     {record && <i className={`grade-pip is-${sizeGrade(species, record.size_in)}`} title={`${GRADE_LABELS[sizeGrade(species, record.size_in)]} record`} data-grade={sizeGrade(species, record.size_in)} />}
                     {NOCTURNAL.includes(species) && <img className="chrome-glyph almanac-night" src={UI_GLYPHS.moon} alt="Feeds after dark" title="Feeds after dark" />}
                     {species === derby.species && <img className="almanac-flag" src={DERBY_FLAG} alt="Derby target" />}

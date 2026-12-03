@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { messagesUrl, tripShareText, tripUrl } from '../utils/tripShare';
+import { tripShareText, tripUrl } from '../utils/tripShare';
 import { OUT_ARROW } from '../utils/glyphs';
 
-// Share a trip to the group chat: straight into Messages with the details written out, or
-// through the phone's share sheet (or, where there isn't one, by copying the link).
+// Share a trip to the group chat, with the details written out: through the phone's share
+// sheet (Messages is on it) or, where there isn't one, by copying the text and the link.
 export default function TripShare({ trip, perPersonCents, spotsLeft }) {
   const [copied, setCopied] = useState(false);
   const text = tripShareText(trip, { perPersonCents, spotsLeft });
@@ -21,8 +21,5 @@ export default function TripShare({ trip, perPersonCents, spotsLeft }) {
     }
   }
 
-  return <>
-    <a className="button button-quiet trip-share-messages" href={messagesUrl(text, url)}>Text it to the crew <span aria-hidden="true">✉</span></a>
-    <button className="button button-quiet" type="button" onClick={handleShare}>{copied ? 'Link copied' : 'Share'} <span aria-hidden="true">{OUT_ARROW}</span></button>
-  </>;
+  return <button className="button button-quiet" type="button" onClick={handleShare}>{copied ? 'Link copied' : 'Share with the crew'} <span aria-hidden="true">{OUT_ARROW}</span></button>;
 }

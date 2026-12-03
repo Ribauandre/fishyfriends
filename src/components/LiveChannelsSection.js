@@ -31,10 +31,11 @@ export default function LiveChannelsSection() {
 
   const verdict = state?.verdict;
   const said = state?.membersOnly?.reason ? <> The server's answer was: <em>{state.membersOnly.reason}</em></> : null;
-  return <section ref={box} className="table-card photo-privacy live-channels" id="live-channels" aria-label="Who can listen in live">
-    <div className="section-heading"><div><span className="eyebrow">LIVE CHANNELS</span><h2>{verdict === 'closed' ? 'Live channels are members-only' : 'Who can listen in live'}</h2></div></div>
+  const recheck = <button className="button button-quiet" type="button" disabled={checking} onClick={check}>{checking ? 'Checking...' : 'Check again'}</button>;
+  // Done is one line: the heading says it, with the way to check again beside it.
+  return <section ref={box} className={`table-card photo-privacy live-channels ${verdict === 'closed' ? 'is-done' : ''}`} id="live-channels" aria-label="Who can listen in live">
+    <div className="section-heading"><div><span className="eyebrow">LIVE CHANNELS</span><h2>{verdict === 'closed' ? 'Live channels are members-only' : 'Who can listen in live'}</h2></div>{verdict === 'closed' && recheck}</div>
     {state === undefined && <p className="month-empty" role="status">Trying the live channels from this device...</p>}
-    {verdict === 'closed' && <p className="month-empty" role="status">Only members can join the club's live channels: who's on the dock in the game, and "just posted" on Home. Open channels are switched off for the whole project, so the site's public key alone gets nobody in.</p>}
     {verdict === 'open' && <>
       <p className="month-empty" role="status">The app now joins its two live channels (who's on the dock in the game, and "just posted" on Home) as members-only channels, and that works from this device. But the project still accepts open channels too, and anyone holding the site's public key can join one of those and watch who is playing. Closing that is a setting only you can change:</p>
       <ol className="live-channels-steps">
@@ -53,6 +54,6 @@ export default function LiveChannelsSection() {
       <p className="month-empty">Either run the migration <code>0045_members_only_live_channels.sql</code> in the Supabase SQL editor, or turn "Allow public access to channels" back on (Realtime, then Settings) for now.</p>
     </>}
     {verdict === 'unknown' && <p className="month-empty" role="status">Couldn't reach the live channels from this device just now. Try again on a good connection.</p>}
-    {state !== undefined && <div className="form-actions"><button className="button button-quiet" type="button" disabled={checking} onClick={check}>{checking ? 'Checking...' : 'Check again'}</button></div>}
+    {state !== undefined && verdict !== 'closed' && <div className="form-actions">{recheck}</div>}
   </section>;
 }

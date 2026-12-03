@@ -1,4 +1,4 @@
-import { messagesUrl, shortDate, tripDates, tripShareText, tripUrl } from './tripShare';
+import { shortDate, tripDates, tripShareText, tripUrl } from './tripShare';
 
 const trip = { id: 'trip-1', name: 'Montauk run', location: 'Montauk Point', state: 'New York', starts_on: '2026-10-10', ends_on: '2026-10-12', target_species: ['Striped Bass', 'Bluefish'], rsvp_by: '2026-10-01' };
 
@@ -23,8 +23,6 @@ test('leaves out what isn\'t known, and says when it\'s full', () => {
   expect(tripShareText(bare, { spotsLeft: 0 })).toMatch(/Full, but there's a waitlist\./);
 });
 
-test('the Messages link opens a new text with the message and the link filled in', () => {
-  const url = tripUrl('https://www.fishyfriends.club', 'trip-1');
-  expect(url).toBe('https://www.fishyfriends.club/trips/trip-1');
-  expect(messagesUrl('Montauk run · Oct 10–12\nWho\'s in?', url)).toBe(`sms:?&body=${encodeURIComponent('Montauk run · Oct 10–12\nWho\'s in?\nhttps://www.fishyfriends.club/trips/trip-1')}`);
+test('a trip\'s link is its page on the site', () => {
+  expect(tripUrl('https://www.fishyfriends.club', 'trip-1')).toBe('https://www.fishyfriends.club/trips/trip-1');
 });

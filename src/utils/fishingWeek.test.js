@@ -248,6 +248,31 @@ describe('a day is its daylight, read in two halves', () => {
     expect(read.level).toBe('poor');
     expect(read.why).toEqual(['wind N 20 mph gusting to 31', 'seas 4 ft', 'heavy rain (2.2 in)']);
   });
+
+  // A day's own row lists its facts once, with what holds it there marked among them, so the
+  // row needn't say "wind N 20 mph gusting to 31" over "Wind N 20 mph, gusts 31".
+  test('a day\'s facts mark what holds it there; a reason no fact says keeps its own words', () => {
+    const held = (read) => read.marked.filter((fact) => fact.held).map((fact) => fact.text);
+    const rough = day('ocean', { wind: 20, gust: 31, dir: 0, waves: 4.2, rain: 0.2 });
+    expect(rough.marked.map((fact) => fact.text)).toEqual(rough.facts);
+    expect(held(rough)).toEqual(['Wind N 20 mph, gusts 31', 'Seas 4 ft at 7 s', 'Rain 2.2 in']);
+    expect(rough.unsaid).toEqual([]);
+    // A good day holds nothing back.
+    const fine = day('lake', {});
+    expect(fine.level).toBe('good');
+    expect(held(fine)).toEqual([]);
+    expect(fine.unsaid).toEqual([]);
+    // Rain that is light but hardly stops is fair for its hours, which its amount doesn't say.
+    const drizzle = day('lake', { rain: 0.03 });
+    expect(drizzle.level).toBe('fair');
+    expect(drizzle.unsaid).toEqual(['rain most of the time']);
+    expect(held(drizzle)).toEqual([]);
+    // Thunder and cold are in the facts as they stand.
+    expect(held(day('lake', { code: 95, rain: 0.05 }))).toEqual(['Thunderstorms']);
+    const frozen = day('river', { temp: 28 });
+    expect(held(frozen)).toEqual(['28°F']);
+    expect(frozen.unsaid).toEqual([]);
+  });
 });
 
 describe('a place\'s week', () => {

@@ -43,18 +43,15 @@ export default function PhotoLinksSection() {
   }
 
   const busy = phase !== 'idle';
-  return <section className="table-card photo-privacy" aria-label="Who can open a photo">
-    <div className="section-heading"><div><span className="eyebrow">PHOTO LINKS</span><h2>{isPrivate ? 'Photos are private' : 'Who can open a photo'}</h2></div></div>
+  // Done is one line: the heading says it, with the way back beside it.
+  return <section className={`table-card photo-privacy ${isPrivate === true ? 'is-done' : ''}`} aria-label="Who can open a photo">
+    <div className="section-heading"><div><span className="eyebrow">PHOTO LINKS</span><h2>{isPrivate ? 'Photos are private' : 'Who can open a photo'}</h2></div>{isPrivate === true && <button className="button button-quiet" type="button" disabled={busy} onClick={open}>{phase === 'switching' ? 'Switching...' : 'Open them by address again'}</button>}</div>
     {isPrivate === undefined && <p className="month-empty" role="status">Checking how photos are served...</p>}
     {isPrivate === null && <p className="month-empty" role="status">Couldn't check how photos are served. Reload to try again.</p>}
     {isPrivate === false && <>
       <p className="month-empty">Right now a photo opens for anyone who has its address, signed in or not. Until the storage fix those addresses could be copied by anyone, so treat the old ones as out there. Make photos private and they stop working: photos then load only for members, through links that run out.</p>
       <p className="month-empty">Give the crew a day or two on this update first. A phone that hasn't reloaded the app since would show broken photos until it does.</p>
       <div className="form-actions"><button className="button button-primary" type="button" disabled={busy} onClick={close}>{phase === 'testing' ? 'Testing a private link...' : phase === 'switching' ? 'Switching...' : <>Make photos private <span>→</span></>}</button></div>
-    </>}
-    {isPrivate === true && <>
-      <p className="month-empty" role="status">Photos load only for members, through links that run out. The old addresses open nothing.</p>
-      <div className="form-actions"><button className="button button-quiet" type="button" disabled={busy} onClick={open}>{phase === 'switching' ? 'Switching...' : 'Open them by address again'}</button></div>
     </>}
     {problem && <p className="form-error" role="alert">{problem}</p>}
   </section>;

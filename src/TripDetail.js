@@ -81,6 +81,7 @@ export default function TripDetail() {
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [showMath, setShowMath] = useState(false);
 
   // Expenses and payments are only readable by people on the trip, so they're (re)loaded
   // whenever that changes rather than once with the trip.
@@ -265,24 +266,6 @@ export default function TripDetail() {
         </ul>}
         <AddExpenseForm tripId={trip.id} notifyUserIds={going.map((a) => a.user_id)} onAdded={(expense) => setExpenses((previous) => [...previous, expense])} />
 
-        {expenses.length > 0 && <>
-          <h3 className="trip-subheading">Who's paid what</h3>
-          <p className="muted-label">What you paid for comes off your share first; the rest is what you owe or are owed.</p>
-          <ul className="trip-breakdown">
-            {splitRows.map((entry) => <li key={entry.userId} className={entry.userId === user?.id ? 'is-you' : ''}>
-              <div className="trip-breakdown-head">
-                <strong>{entry.name}{entry.userId === user?.id ? ' (you)' : ''}</strong>
-                <span className={entry.net < 0 ? 'trip-owe' : entry.net > 0 ? 'trip-owed' : 'trip-square'}>{entry.net < 0 ? `owes ${formatCents(-entry.net)}` : entry.net > 0 ? `is owed ${formatCents(entry.net)}` : 'square'}</span>
-              </div>
-              <span className="trip-breakdown-math">
-                Paid {formatCents(entry.paid)} − share {formatCents(entry.share)}
-                {entry.sent > 0 && <> + sent {formatCents(entry.sent)}</>}
-                {entry.received > 0 && <> − received {formatCents(entry.received)}</>}
-              </span>
-            </li>)}
-          </ul>
-        </>}
-
         <h3 className="trip-subheading">Settle up</h3>
         {transfers.length === 0
           ? <p className="muted-label">{expenses.length ? "Everyone's square." : 'Nothing to settle yet.'}</p>
@@ -297,6 +280,28 @@ export default function TripDetail() {
           </ul>}
 
         {myBalance > 0 && !venmo[user?.id] && !payContacts[user?.id]?.zelle && !payContacts[user?.id]?.appleCashPhone && <p className="muted-label">Add Venmo, Zelle or Apple Cash on your <Link className="text-link" to="/profile#getting-paid">Profile</Link> so people can pay you back.</p>}
+
+        {/* The sums behind "You owe" and "Settle up", for whoever wants to check them: one tap away. */}
+        {expenses.length > 0 && <>
+          <button className="trip-math-toggle" type="button" aria-expanded={showMath} onClick={() => setShowMath((value) => !value)}>{showMath ? 'Hide the math' : 'Show the math'} <span className="expand-icon" aria-hidden="true">{showMath ? '−' : '+'}</span></button>
+          {showMath && <div className="reveal-in">
+            <h3 className="trip-subheading">Who's paid what</h3>
+            <p className="muted-label">What you paid for comes off your share first; the rest is what you owe or are owed.</p>
+            <ul className="trip-breakdown">
+              {splitRows.map((entry) => <li key={entry.userId} className={entry.userId === user?.id ? 'is-you' : ''}>
+                <div className="trip-breakdown-head">
+                  <strong>{entry.name}{entry.userId === user?.id ? ' (you)' : ''}</strong>
+                  <span className={entry.net < 0 ? 'trip-owe' : entry.net > 0 ? 'trip-owed' : 'trip-square'}>{entry.net < 0 ? `owes ${formatCents(-entry.net)}` : entry.net > 0 ? `is owed ${formatCents(entry.net)}` : 'square'}</span>
+                </div>
+                <span className="trip-breakdown-math">
+                  Paid {formatCents(entry.paid)} − share {formatCents(entry.share)}
+                  {entry.sent > 0 && <> + sent {formatCents(entry.sent)}</>}
+                  {entry.received > 0 && <> − received {formatCents(entry.received)}</>}
+                </span>
+              </li>)}
+            </ul>
+          </div>}
+        </>}
 
         {settlements.length > 0 && <>
           <h3 className="trip-subheading">Payments</h3>

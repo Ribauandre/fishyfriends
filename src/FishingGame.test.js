@@ -737,7 +737,7 @@ test('after dark the HUD says so, the captain changes his tip, and the roll is t
   expect(document.querySelector('.scene-tint')).toHaveClass('is-night');
 });
 
-test('the almanac shows silhouettes until a species is landed, then its best size', async () => {
+test('the almanac shows silhouettes until a species is landed, then its name and the grade of its record', async () => {
   useAuth.mockReturnValue(makeBaseAuth({ getGameProfile: jest.fn().mockResolvedValue(makeGameProfile({ records: { walleye: { size_in: 22.5 } } })) }));
   render(<FishingGame clock={NOON} />);
   await act(async () => { await Promise.resolve(); });
@@ -746,7 +746,9 @@ test('the almanac shows silhouettes until a species is landed, then its best siz
   const walleye = document.querySelector('.almanac-card[data-species="walleye"]');
   expect(walleye).toHaveClass('is-known');
   expect(walleye).toHaveTextContent('Walleye');
-  expect(walleye).toHaveTextContent('Best 22.5 in');
+  // How big it was is the trophy case's to say: the almanac marks the grade and doesn't repeat the size.
+  expect(walleye.querySelector('.grade-pip')).toHaveAttribute('data-grade');
+  expect(walleye).not.toHaveTextContent(/22\.5|best/i);
   const pike = document.querySelector('.almanac-card[data-species="pike"]');
   expect(pike).toHaveClass('is-unknown');
   expect(pike).toHaveTextContent('???');
@@ -898,7 +900,7 @@ test("Sal's bass can be turned in at the shop for the promised points", async ()
   expect(screen.getByText('Turned in')).toBeInTheDocument();
 });
 
-test('real Fish Year catches pay a bounty at the shop, once', async () => {
+test('real Fish Year catches pay at the shop\'s counter, once', async () => {
   const listFishYearBounties = jest.fn().mockResolvedValue([{ id: 'fy-1', species: 'Pike', points: 15 }, { id: 'fy-2', species: 'Carp', points: 15 }]);
   const claimFishYearBounties = jest.fn().mockResolvedValue({ error: null, claimed: 2, points: 30, gameProfile: makeGameProfile({ tackle_points: 130, bounties_claimed: ['fy-1', 'fy-2'] }) });
   useAuth.mockReturnValue(makeBaseAuth({ listFishYearBounties, claimFishYearBounties }));
@@ -907,12 +909,15 @@ test('real Fish Year catches pay a bounty at the shop, once', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Shop' }));
   expect(screen.getByText(/saw 2 real catches in your logbook/i)).toBeInTheDocument();
   expect(screen.getByText('2 to claim · 30 pts')).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Claim bounty' }));
+  // ("Bounty" is Ray's weekly board; Sal's counter cashes in real catches.)
+  expect(screen.getByRole('region', { name: 'Real catches' })).toHaveTextContent('REAL CATCHES');
+  expect(screen.queryByText(/bounty board/i)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Cash them in' }));
   expect(claimFishYearBounties).toHaveBeenCalledTimes(1);
   expect(await screen.findByLabelText('130 tackle points')).toBeInTheDocument();
   expect(screen.getByText(/2 real fish on the books — 30 points/i)).toBeInTheDocument();
   expect(screen.getByText('Nothing new to claim')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Claim bounty' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Cash them in' })).toBeDisabled();
 });
 
 test('the bell toggles sound and remembers it for this device', async () => {

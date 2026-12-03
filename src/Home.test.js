@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import Home from './Home';
@@ -23,14 +23,15 @@ describe('the Year of Fish', () => {
   // Home is handed the day, so these don't depend on when they are run.
   const on = (today) => render(<MemoryRouter><Home today={today} /></MemoryRouter>);
 
-  test('is offered on Home through December and January, between the welcome and what needs you', () => {
+  test('is offered on Home through December and January, right under what needs you', () => {
     on('2026-12-05');
     const banner = screen.getByRole('link', { name: /Your 2026 Year of Fish is in/ });
     expect(banner).toHaveAttribute('href', '/year-of-fish');
-    const welcome = screen.getByRole('heading', { level: 1 });
+    // The to-do list is the first thing after the greeting; the banner follows it, ahead of the feed.
     const agenda = screen.getByRole('heading', { name: 'What needs you' });
-    expect(welcome.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner.compareDocumentPosition(agenda) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const feed = screen.getByRole('heading', { name: /what's been happening/i });
+    expect(agenda.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(banner.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   test('in January it is still last year\'s', () => {
@@ -172,9 +173,20 @@ test('says so when nothing needs you', async () => {
   expect(await screen.findByText(/all caught up/i)).toBeInTheDocument();
 });
 
-test('Log a catch on the banner opens the one catch form', async () => {
+test('the greeting is short: a headline and the way to the board, with the to-do list straight after', () => {
   renderHome();
-  await userEvent.click(screen.getAllByRole('button', { name: /log a catch/i })[0]);
+  const greeting = document.querySelector('.welcome-banner');
+  expect(greeting).toHaveTextContent('Look who dragged themselves in, Andre.');
+  expect(within(greeting).getByRole('link', { name: /see the board/i })).toHaveAttribute('href', '/fish-year');
+  // Logging a catch is the header's button (and the to-do list's line when this month has no fish): not a third one here.
+  expect(within(greeting).queryByRole('button')).not.toBeInTheDocument();
+  expect(greeting.querySelector('p')).toBeNull();
+  expect(greeting.nextElementSibling).toHaveClass('home-agenda');
+});
+
+test('"No fish logged" on the to-do list opens the one catch form', async () => {
+  renderHome();
+  await userEvent.click(await screen.findByRole('button', { name: /no fish logged for/i }));
   expect(screen.getByRole('dialog', { name: /log a catch/i })).toBeInTheDocument();
 });
 
@@ -193,8 +205,12 @@ describe('fishing conditions', () => {
       .mockResolvedValueOnce({ ok: true, json: async () => ({ current: { temperature_2m: 61.8, wind_speed_10m: 17.9, wind_direction_10m: 0, cloud_cover: 100, weather_code: 3 } }) });
     useAuth.mockReturnValue(makeBaseAuth({ profile: { display_name: 'Andre', home_water: 'Raritan Bay' } }));
     renderHome();
-    expect(await screen.findByText('Fishing conditions')).toBeInTheDocument();
-    expect(screen.getByText('62°F')).toBeInTheDocument();
+    // One line, and it is the way to the week's forecast: no card, no cloud cover, no moon.
+    const line = await screen.findByRole('link', { name: /right now · raritan bay/i });
+    expect(line).toHaveAttribute('href', '/forecast');
+    expect(line).toHaveTextContent('62°F · Overcast · wind N 18 mph');
+    expect(line).toHaveTextContent('The week ahead');
+    expect(screen.queryByText(/cloud cover|moon phase/i)).not.toBeInTheDocument();
   });
 
   test('does not render anything when the profile has no home water', async () => {
@@ -202,7 +218,7 @@ describe('fishing conditions', () => {
     useAuth.mockReturnValue(makeBaseAuth());
     renderHome();
     await waitFor(() => expect(screen.queryByText(/loading the feed/i)).not.toBeInTheDocument());
-    expect(screen.queryByText('Fishing conditions')).not.toBeInTheDocument();
+    expect(document.querySelector('.conditions-line')).toBeNull();
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

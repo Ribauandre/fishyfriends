@@ -261,3 +261,16 @@ test('a year of daily values is drawn with thinner lines', () => {
   expect(container.querySelector('.gauge-chart')).toHaveClass('is-dense');
   expect(draw().container.querySelector('.gauge-chart')).not.toHaveClass('is-dense');
 });
+
+test('a reading late in the day is read against that day\'s normal, not the next day\'s nearer point', () => {
+  // Wherever the tests run: each date's normal stands at that date's first minute here, so by
+  // 9:45 at night the next date's point is the nearer one on the line, and the wrong one to read.
+  const at = (date, hour = 0, minute = 0) => new Date(2026, 11, date, hour, minute).getTime();
+  const normals = [
+    { t: at(2), day: '2026-12-02', v: 94, low: 58.3, high: 145 },
+    { t: at(3), day: '2026-12-03', v: 96, low: 56, high: 154 },
+  ];
+  const measured = [{ t: at(2, 9), v: 82 }, { t: at(2, 21, 45), v: 79.3 }];
+  const { container } = render(<GaugeChart title="A gauge" unit="cfs" scale="linear" floor={0} startMs={at(1)} endMs={at(2, 22)} now={measured} last={[]} normal={normals} hourly format={flow} />);
+  expect(readout(container)).toEqual(['Dec 2, 9:45 PM', 'This period79.3 cfs', 'Normal94.0 cfsusually 58.3 to 145']);
+});

@@ -8,12 +8,15 @@ import { MONTHS } from './utils/catchDestinations';
 import { bestStreak, currentStreak } from './utils/fishYearStreak';
 import { OUT_ARROW } from './utils/glyphs';
 import { applySpotChange } from './utils/catchSpots';
+import { localToday } from './components/TripFormModal';
 
 const yearMonths = MONTHS;
 
-// A shareable summary of the user's own season — hidden until they've actually logged
-// something, so a brand-new angler doesn't see a recap full of dashes.
-function FishYearRecap({ catches, userId, monthsCaught, longestStreak }) {
+// The rest of the angler's own season, said once under their month grid beside the months
+// they've caught: how many fish, which species most, and a way to share it. Not shown until
+// they've logged something, so a brand-new angler doesn't see a line of dashes. (The streak
+// is the badge over the grid, and goes into what is shared.)
+function SeasonLine({ catches, userId, monthsCaught, longestStreak }) {
   const [shared, setShared] = useState(false);
   const myCatches = catches.filter((entry) => entry.user_id === userId);
   const totalCatches = myCatches.length;
@@ -40,21 +43,14 @@ function FishYearRecap({ catches, userId, monthsCaught, longestStreak }) {
 
   if (!totalCatches) return null;
 
-  return <section className="table-card fish-year-recap">
-    <div className="section-heading">
-      <div><span className="eyebrow">YOUR SEASON</span><h2>{FISH_YEAR} recap</h2></div>
-      <button className="button button-quiet" type="button" onClick={handleShare}>{shared ? 'Copied!' : 'Share'} <span>{OUT_ARROW}</span></button>
-    </div>
-    <div className="participant-summary">
-      <div><strong>{monthsCaught}</strong><span>months caught</span></div>
-      <div><strong>{totalCatches}</strong><span>total catches</span></div>
-      <div><strong>{topSpecies || '—'}</strong><span>top species</span></div>
-      <div><strong>{longestStreak || '—'}</strong><span>best streak</span></div>
-    </div>
-  </section>;
+  return <div className="year-board-season">
+    <span><strong>{totalCatches}</strong> {totalCatches === 1 ? 'catch' : 'catches'}{topSpecies && <> · top species <strong>{topSpecies}</strong></>}</span>
+    <button className="button button-quiet" type="button" onClick={handleShare}>{shared ? 'Copied!' : 'Share'} <span>{OUT_ARROW}</span></button>
+  </div>;
 }
 
-export default function FishYear() {
+// (`today` is the viewer's own date, YYYY-MM-DD: a test, or a screenshot, says which day it is.)
+export default function FishYear({ today = localToday() }) {
   const { user, listFishYearCatches, deleteFishYearCatch } = useAuth();
   const [searchParams] = useSearchParams();
   const highlightCatchId = searchParams.get('catch');
@@ -62,6 +58,8 @@ export default function FishYear() {
   const [showForm, setShowForm] = useState(false);
   const [catches, setCatches] = useState([]);
   const [loading, setLoading] = useState(true);
+  // The month a catch was just logged to from this page: the board opens it, so the fish is seen to have landed.
+  const [loggedMonth, setLoggedMonth] = useState(-1);
   useEffect(() => {
     let active = true;
     listFishYearCatches(FISH_YEAR, { spots: true }).then((data) => { if (active) { setCatches(data); setLoading(false); } });
@@ -71,14 +69,14 @@ export default function FishYear() {
 
   const caughtMonths = Array.from(new Set(catches.filter((c) => c.user_id === user?.id).map((c) => c.month)));
   const caughtMonthIndexes = caughtMonths.map((month) => yearMonths.indexOf(month));
-  const today = new Date();
-  const referenceMonthIndex = today.getFullYear() === FISH_YEAR ? today.getMonth() : 11;
+  const referenceMonthIndex = Number(today.slice(0, 4)) === FISH_YEAR ? Number(today.slice(5, 7)) - 1 : 11;
   const streak = currentStreak(caughtMonthIndexes, referenceMonthIndex);
   const longestStreak = bestStreak(caughtMonthIndexes);
+  const anglers = new Set(catches.map((entry) => entry.user_id)).size;
 
   function handleLogged(results) {
     const logged = results.find((entry) => entry.key === 'fishYear');
-    if (logged) setCatches((previous) => [...previous, logged.result.catchEntry]);
+    if (logged) { setCatches((previous) => [...previous, logged.result.catchEntry]); setLoggedMonth(yearMonths.indexOf(logged.result.catchEntry.month)); }
   }
 
   async function handleDeleteCatch(id) {
@@ -86,5 +84,5 @@ export default function FishYear() {
     if (!result.error) setCatches((previous) => previous.filter((entry) => entry.id !== id));
   }
 
-  return <main className="content-shell challenge-page"><div className="page-intro challenge-intro"><div><span className="eyebrow">2026 · MONTHLY CHALLENGE</span><h1>Fish Year</h1><p>At least one fish, every month, or the crew never lets you forget it.</p></div><div className="challenge-actions"><button className="button button-primary" type="button" onClick={() => setShowForm(true)}>Log a catch <span>＋</span></button><Link className="button button-quiet" to="/profile#fish-bingo">Species checklist <span>→</span></Link></div></div><section className="personal-year-board" data-tour="fish-year-card"><div className="section-heading"><div><span className="eyebrow">YOUR 2026</span><h2>Catch the whole year (or don't, we'll notice)</h2></div>{longestStreak >= 2 && <span className={streak === longestStreak ? 'status-badge' : 'status-badge status-badge-muted'}>{streak === longestStreak ? `${streak}-MONTH STREAK` : `BEST STREAK: ${longestStreak}`}</span>}</div><div className="year-month-grid">{yearMonths.map((month) => { const caught = caughtMonths.includes(month); return <div className={`year-month ${caught ? 'is-caught' : 'is-missing'}`} key={month}><span className="year-month-number">{String(yearMonths.indexOf(month) + 1).padStart(2, '0')}</span><strong>{month.slice(0, 3)}</strong><span className="year-month-status">{caught ? '✓ Caught' : '— Not caught'}</span></div>; })}</div><div className="year-board-footer"><strong>{caughtMonths.length} of 12 months caught</strong><span>{12 - caughtMonths.length} months left to redeem yourself</span></div></section><FishYearRecap catches={catches} userId={user?.id} monthsCaught={caughtMonths.length} longestStreak={longestStreak} /><section className="table-card"><div className="section-heading"><div><span className="eyebrow">THE BOARD</span><h2>Who's actually fishing</h2></div><span className="status-badge status-badge-muted">LIVE</span></div>{loading ? <p className="month-empty">Loading the board...</p> : <Participants catches={catches} currentUserId={user?.id} onDelete={handleDeleteCatch} highlightId={highlightCatchId} highlightCommentId={highlightCommentId} onSpotChange={(change) => setCatches((previous) => applySpotChange(previous, change))} />}</section><section className="rules-strip"><span className="rule-index">RULES / 01</span><p>Catch at least one fish a month and post proof. Saltwater, freshwater, minnow or monster — no photo, it didn't happen.</p></section>{showForm && <LogCatchModal preset={{ fishYear: true }} onClose={() => setShowForm(false)} onLogged={handleLogged} />}</main>;
+  return <main className="content-shell challenge-page"><div className="page-intro challenge-intro"><div><span className="eyebrow">2026 · MONTHLY CHALLENGE</span><h1>Fish Year</h1><p>At least one fish, every month, or the crew never lets you forget it. No photo, it didn't happen.</p></div><div className="challenge-actions"><button className="button button-primary" type="button" onClick={() => setShowForm(true)}>Log a catch <span>＋</span></button><Link className="button button-quiet" to="/profile#fish-bingo">Species checklist <span>→</span></Link></div></div><section className="personal-year-board" data-tour="fish-year-card"><div className="section-heading"><div><span className="eyebrow">YOUR 2026</span><h2>Catch the whole year (or don't, we'll notice)</h2></div>{longestStreak >= 2 && <span className={streak === longestStreak ? 'status-badge' : 'status-badge status-badge-muted'}>{streak === longestStreak ? `${streak}-MONTH STREAK` : `BEST STREAK: ${longestStreak}`}</span>}</div><div className="year-month-grid">{yearMonths.map((month) => { const caught = caughtMonths.includes(month); return <div className={`year-month ${caught ? 'is-caught' : 'is-missing'}`} key={month}><span className="year-month-number">{String(yearMonths.indexOf(month) + 1).padStart(2, '0')}</span><strong>{month.slice(0, 3)}</strong><span className="year-month-status">{caught ? '✓ Caught' : '— Not caught'}</span></div>; })}</div><div className="year-board-footer"><div className="year-board-count"><strong>{caughtMonths.length} of 12 months caught</strong><span>{12 - caughtMonths.length} months left to redeem yourself</span></div><SeasonLine catches={catches} userId={user?.id} monthsCaught={caughtMonths.length} longestStreak={longestStreak} /></div></section><section className="table-card"><div className="section-heading"><div><span className="eyebrow">THE BOARD</span><h2>Who's actually fishing</h2></div>{anglers > 0 && <span className="status-badge status-badge-muted">{anglers} {anglers === 1 ? 'ANGLER' : 'ANGLERS'} IN</span>}</div>{loading ? <p className="month-empty">Loading the board...</p> : <Participants catches={catches} openMonths={[referenceMonthIndex, loggedMonth]} currentUserId={user?.id} onDelete={handleDeleteCatch} highlightId={highlightCatchId} highlightCommentId={highlightCommentId} onSpotChange={(change) => setCatches((previous) => applySpotChange(previous, change))} />}</section>{showForm && <LogCatchModal preset={{ fishYear: true }} onClose={() => setShowForm(false)} onLogged={handleLogged} />}</main>;
 }

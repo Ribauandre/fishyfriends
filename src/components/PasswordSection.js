@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { MIN_PASSWORD_LENGTH } from '../utils/passwordCheck';
 
@@ -8,9 +8,17 @@ const PASSWORD_ANCHOR = 'password';
 // Your password and where you're signed in. Changing the password asks for the current one
 // (a phone left unlocked shouldn't be enough to lock you out) and signs the account out
 // everywhere else; "sign out everywhere" is for a lost phone or a borrowed computer.
+//
+// It is something done once in a long while, so it sits folded to its heading until it is
+// opened — or until there is a reason to have it open: the password has turned up in a
+// breach, or a link (Home's to-do list, #password) pointed here.
 export default function PasswordSection() {
   const { user, passwordWarning, changePassword, signOutEverywhere, requestPasswordReset, passkeysOn } = useAuth();
   const navigate = useNavigate();
+  const { hash } = useLocation();
+  const wanted = Boolean(passwordWarning) || hash === `#${PASSWORD_ANCHOR}`;
+  const [open, setOpen] = useState(wanted);
+  useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   const [form, setForm] = useState({ current: '', next: '', again: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -46,8 +54,12 @@ export default function PasswordSection() {
     navigate('/account');
   }
 
-  return <section className="settings-card password-panel" id={PASSWORD_ANCHOR}>
-    <div className="section-heading"><div><span className="eyebrow">YOUR ACCOUNT</span><h2>Password &amp; devices</h2></div></div>
+  return <section className={`settings-card password-panel collapsible-section ${open ? 'is-open' : ''}`} id={PASSWORD_ANCHOR}>
+    <button type="button" className="section-heading collapsible-header" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+      <div><span className="eyebrow">YOUR ACCOUNT</span><span className="collapsible-header-title">Password &amp; devices</span></div>
+      <div className="collapsible-header-right"><span className="expand-icon">{open ? '−' : '+'}</span></div>
+    </button>
+    {open && <div className="reveal-in">
     {passwordWarning && <p className="form-error" role="alert">The password you signed in with has turned up in data breaches, so it's on the lists people try first. Change it here.</p>}
     <form onSubmit={handleSubmit}>
       <input type="email" name="username" autoComplete="username" value={user?.email || ''} readOnly hidden />
@@ -71,5 +83,6 @@ export default function PasswordSection() {
     {/* Signing out ends sessions, not passkeys: one on a lost phone can start a new session for
         whoever can unlock that phone, so where the club has passkeys the advice includes it. */}
     <p>Lost a phone, or signed in somewhere you shouldn't have? This ends every session; other devices are out within the hour.{passkeysOn && ' A passkey on a lost phone still works for whoever can unlock that phone, so remove it under Passkeys, above.'}</p>
+    </div>}
   </section>;
 }

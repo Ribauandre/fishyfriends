@@ -207,11 +207,20 @@ describe('money', () => {
     expect(transfer).toHaveTextContent('Kevin pays Andre $300.00');
   });
 
-  test('who\'s paid what shows each person\'s share with what they paid taken off it', async () => {
+  test('the math behind it is a tap away: each person\'s share with what they paid taken off it', async () => {
     const boat = { id: 'e2', paid_by: 'kevin', paid_by_name: 'Kevin', description: 'Boat', amount_cents: 20000 };
     useAuth.mockReturnValue(makeBaseAuth({ listTripExpenses: jest.fn().mockResolvedValue([house, boat]) }));
     renderDetail();
     await screen.findByText('Beach house', { selector: 'strong' });
+    // What you owe is said in the summary and under Settle up; the working is folded away until asked for.
+    expect(screen.getByText('owe $200.00')).toBeInTheDocument();
+    expect(document.querySelector('.trip-breakdown')).toBeNull();
+    expect(screen.queryByText("Who's paid what")).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: /show the math/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /hide the math/i })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText("Who's paid what")).toBeInTheDocument();
     const rows = [...document.querySelectorAll('.trip-breakdown li')].map((row) => row.textContent);
     // $800 split two ways is $400 each: Andre fronted $600, Kevin $200.
     expect(rows).toEqual([
@@ -431,15 +440,33 @@ describe('trip catches', () => {
         { id: 'c1', user_id: 'kevin', angler_name: 'Kevin', species: 'Striped Bass', length_in: 31, created_at: '2026-10-10T10:00:00Z' },
         { id: 'c2', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: null, created_at: '2026-10-10T11:00:00Z' },
         { id: 'c3', user_id: 'andre', angler_name: 'Andre', species: 'Striped Bass', length_in: 27, created_at: '2026-10-10T12:00:00Z' },
+        { id: 'c4', user_id: 'andre', angler_name: 'Andre', species: 'Fluke', length_in: 19, created_at: '2026-10-10T13:00:00Z' },
       ]),
     }));
     renderDetail();
-    expect(await screen.findByText('Most fish (3 total)')).toBeInTheDocument();
-    const board = screen.getByText('Most fish (3 total)').nextSibling;
+    expect(await screen.findByText('Most fish (4 total)')).toBeInTheDocument();
+    const board = screen.getByText('Most fish (4 total)').nextSibling;
     expect(board.firstChild).toHaveTextContent('Kevin2 fish');
     expect(screen.getByText('31" · Kevin')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /log a fish/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /delete kevin's/i })).not.toBeInTheDocument();
+  });
+
+  test('with only a few fish the catches are the recap: no boards saying them over again', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({
+      user: { id: 'sam' },
+      getTrip: jest.fn().mockResolvedValue(started),
+      listTripCatches: jest.fn().mockResolvedValue([
+        { id: 'c1', user_id: 'kevin', angler_name: 'Kevin', species: 'Striped Bass', length_in: 31, created_at: '2026-10-10T10:00:00Z' },
+        { id: 'c2', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 24, created_at: '2026-10-10T11:00:00Z' },
+        { id: 'c3', user_id: 'andre', angler_name: 'Andre', species: 'Striped Bass', length_in: 27, created_at: '2026-10-10T12:00:00Z' },
+      ]),
+    }));
+    renderDetail();
+    expect(await screen.findByText('Striped Bass · 31"')).toBeInTheDocument();
+    expect(document.querySelectorAll('.trip-catch-grid li')).toHaveLength(3);
+    expect(screen.queryByText(/most fish/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/biggest of each/i)).not.toBeInTheDocument();
   });
 });
 
@@ -491,21 +518,15 @@ describe('Zelle and Apple Cash', () => {
 });
 
 describe('sharing a trip', () => {
-  test('Text it to the crew opens Messages with the trip written out and its link', async () => {
-    renderDetail();
-    const link = await screen.findByRole('link', { name: /text it to the crew/i });
-    const body = decodeURIComponent(link.getAttribute('href').replace('sms:?&body=', ''));
-    expect(body).toMatch(/^Montauk run · /);
-    expect(body).toMatch(/Who's in\?/);
-    expect(body).toMatch(/\/trips\/trip-1$/);
-  });
-
-  test('Share hands the trip to the phone\'s share sheet', async () => {
+  test('one button shares it: the trip written out and its link, handed to the phone\'s share sheet', async () => {
     const share = jest.fn().mockResolvedValue();
     Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     renderDetail();
-    await userEvent.click(await screen.findByRole('button', { name: /^share/i }));
-    expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Montauk run', url: expect.stringMatching(/\/trips\/trip-1$/) }));
+    await userEvent.click(await screen.findByRole('button', { name: /^share with the crew/i }));
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ title: 'Montauk run', text: expect.stringMatching(/^Montauk run · [\s\S]*Who's in\?/), url: expect.stringMatching(/\/trips\/trip-1$/) }));
+    // Messages is on the share sheet, so there is no second button for it.
+    expect(screen.queryByRole('link', { name: /text it to the crew/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /share/i })).toHaveLength(1);
     delete navigator.share;
   });
 });

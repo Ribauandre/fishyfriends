@@ -68,6 +68,11 @@ test('submitting a bug report clears the field and shows a thank-you message', a
   useAuth.mockReturnValue(makeBaseAuth({ submitBugReport }));
   renderProfile();
 
+  // The form waits folded under its heading: reporting a bug is rare.
+  const heading = screen.getByRole('button', { name: /report a bug/i });
+  expect(heading).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText(/what happened/i)).not.toBeInTheDocument();
+  await userEvent.click(heading);
   const field = screen.getByLabelText(/what happened/i);
   await userEvent.type(field, 'The like button does nothing.');
   await userEvent.click(screen.getByRole('button', { name: /reel it in/i }));
@@ -82,6 +87,7 @@ test('shows the server error message and keeps the description when reporting fa
   useAuth.mockReturnValue(makeBaseAuth({ submitBugReport }));
   renderProfile();
 
+  await userEvent.click(screen.getByRole('button', { name: /report a bug/i }));
   const field = screen.getByLabelText(/what happened/i);
   await userEvent.type(field, 'Broken thing');
   await userEvent.click(screen.getByRole('button', { name: /reel it in/i }));
@@ -338,7 +344,7 @@ describe('passkeys', () => {
     useAuth.mockReturnValue(makeBaseAuth());
     render(<MemoryRouter><Profile /></MemoryRouter>);
     expect(screen.queryByRole('heading', { name: 'Passkeys' })).toBeNull();
-    expect(screen.getByRole('heading', { name: /Password & devices/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Password & devices/ })).toBeInTheDocument();
   });
 
   test('where they are on, they sit above the password, with the account\'s own listed', async () => {
@@ -349,9 +355,9 @@ describe('passkeys', () => {
     }));
     render(<MemoryRouter><Profile /></MemoryRouter>);
     expect(await screen.findByText('iCloud Keychain')).toBeInTheDocument();
-    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
-    expect(headings.indexOf('Passkeys')).toBeGreaterThan(-1);
-    expect(headings.indexOf('Passkeys')).toBeLessThan(headings.indexOf('Password & devices'));
+    const passkeys = screen.getByRole('heading', { name: 'Passkeys' });
+    const password = screen.getByRole('button', { name: /Password & devices/ });
+    expect(passkeys.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.getElementById('passkeys')).toContainElement(screen.getByRole('button', { name: /Add a passkey/ }));
   });
 });

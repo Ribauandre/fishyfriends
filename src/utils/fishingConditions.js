@@ -54,27 +54,3 @@ export function compassDirection(degrees) {
   if (degrees === null || degrees === undefined) return '';
   return COMPASS_POINTS[Math.round(degrees / 22.5) % 16];
 }
-
-// Pure lunar-phase calculation (no API needed) — days since a known new moon, modulo the
-// synodic month length.
-const SYNODIC_MONTH_DAYS = 29.530588861;
-const KNOWN_NEW_MOON_UTC = Date.UTC(2000, 0, 6, 18, 14);
-const MOON_PHASES = [
-  { upTo: 0.033, name: 'New moon' },
-  { upTo: 0.25, name: 'Waxing crescent' },
-  { upTo: 0.283, name: 'First quarter' },
-  { upTo: 0.467, name: 'Waxing gibbous' },
-  { upTo: 0.533, name: 'Full moon' },
-  { upTo: 0.717, name: 'Waning gibbous' },
-  { upTo: 0.75, name: 'Last quarter' },
-  { upTo: 0.967, name: 'Waning crescent' },
-  { upTo: 1, name: 'New moon' },
-];
-
-export function moonPhase(date = new Date()) {
-  const daysSince = (date.getTime() - KNOWN_NEW_MOON_UTC) / 86400000;
-  const cyclesElapsed = daysSince / SYNODIC_MONTH_DAYS;
-  const fraction = cyclesElapsed - Math.floor(cyclesElapsed);
-  const phase = MOON_PHASES.find((entry) => fraction <= entry.upTo) || MOON_PHASES[MOON_PHASES.length - 1];
-  return { fraction, name: phase.name };
-}

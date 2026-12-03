@@ -39,6 +39,12 @@ const stamp = (point, withTime) => (point.day ? dayText(point.day) : dateText(po
 // `lines` says which of the three are part of this chart at all (a three-day chart has no
 // last year): one left out has no place in the line under the chart either. `mark` is a
 // level worth a rule of its own ({ value, label }), drawn only where the axis reaches it.
+// A date's normal is that date's from its first minute to its last. Its point on the line
+// stands at one moment of the day, so by evening the next day's point is the nearer one: a
+// reading at nine at night is still read against today's normal, as the page's own read is.
+const dayAt = (ms) => { const date = new Date(ms); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+const ownDay = (points, t) => { const day = dayAt(t); return points.find((point) => point.day === day) || null; };
+
 export default function GaugeChart({ title, unit, scale = 'log', floor, startMs, endMs, now = [], last = [], normal = [], lines = READ_ORDER, mark = null, format = axisLabel, hourly = false }) {
   const box = useRef(null);
   // React's ids carry punctuation that has no business inside a url(#...) reference.
@@ -87,7 +93,7 @@ export default function GaugeChart({ title, unit, scale = 'log', floor, startMs,
   const read = at === null ? {} : {
     now: nearest(drawn.now, at, hourly ? reach : Math.max(reach, DAY)),
     last: nearest(drawn.last, at, hourly ? reach : Math.max(reach, DAY)),
-    normal: nearest(drawn.normal, at, Math.max(reach, DAY)),
+    normal: ownDay(drawn.normal, at) || nearest(drawn.normal, at, Math.max(reach, DAY)),
   };
   // The rule stands on the reading being read, not wherever the finger happens to be.
   const anchor = read.now || read.last || read.normal || null;

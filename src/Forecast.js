@@ -128,7 +128,7 @@ function Sources() {
     <h2 className="gauge-sources-heading">
       <button type="button" className="gauge-sources-head" aria-expanded={open} aria-controls={open ? body : undefined} onClick={() => setOpen((value) => !value)}>
         <span className="gauge-sources-name">How this is worked out</span>
-        <span className="gauge-sources-line">Weather data by Open-Meteo.com · tides by NOAA · a new forecast after an hour</span>
+        <span className="gauge-sources-line">Tides by NOAA · a new forecast after an hour</span>
         <span className="expand-icon" aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
     </h2>
@@ -400,8 +400,9 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
             <DayMark day={day} />
             <span className="forecast-day-read">
               <strong>{day.level ? `${levelOf(day.level).label} ${whenWords(day)}` : 'Over for today'}{day.early && <em> · early look</em>}</strong>
-              {day.level && day.level !== 'good' && <span className="forecast-day-why">{listWords(day.why).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
-              {day.facts.length > 0 && <span className="forecast-day-facts">{day.facts.join(' · ')}</span>}
+              {/* What holds the day at its level is marked in its facts, not said over again; a reason no fact says (fog, a river still up) keeps its own line. */}
+              {day.level && day.level !== 'good' && day.unsaid.length > 0 && <span className="forecast-day-why">{listWords(day.unsaid).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
+              {day.marked.length > 0 && <span className="forecast-day-facts">{day.marked.map((fact, position) => <React.Fragment key={fact.text}>{position > 0 && ' · '}{fact.held ? <strong>{fact.text}</strong> : fact.text}</React.Fragment>)}</span>}
               {day.then && <span className="forecast-day-then">{thenText(day)}.</span>}
               {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tidesText(dayTides, tide.offset)}</span>}
               {!dayTides && tide.waiting && <span className="forecast-day-tides is-waiting"><b>Tides</b> ...</span>}

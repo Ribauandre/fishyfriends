@@ -294,7 +294,11 @@ describe('a place\'s own page', () => {
     expect(days[1]).toHaveClass('is-best');
     expect(days[1].querySelector('.forecast-day-facts').textContent).toBe('Wind W 6 mph · Dry · 50°F');
     expect(days[2]).toHaveTextContent('Stay home all day');
-    expect(days[2].querySelector('.forecast-day-why').textContent).toBe('Wind W 34 mph gusting to 44.');
+    // What keeps the day there is marked in its facts and not said a second time over them.
+    expect(days[2].querySelector('.forecast-day-why')).toBeNull();
+    expect(days[2].querySelector('.forecast-day-facts').textContent).toBe('Wind W 34 mph, gusts 44 · Dry · 50°F');
+    expect([...days[2].querySelectorAll('.forecast-day-facts strong')].map((fact) => fact.textContent)).toEqual(['Wind W 34 mph, gusts 44']);
+    expect(days[1].querySelector('.forecast-day-facts strong')).toBeNull();
     expect(days[4]).toHaveTextContent('Good all day · early look');
     expect(days[3]).not.toHaveTextContent('early look');
   });
@@ -542,7 +546,10 @@ describe('where it comes from', () => {
     renderAt();
     await settled();
     const sources = screen.getByRole('region', { name: 'How this is worked out' });
-    expect(sources).toHaveTextContent('Weather data by Open-Meteo.com · tides by NOAA · a new forecast after an hour');
+    expect(sources).toHaveTextContent('Tides by NOAA · a new forecast after an hour');
+    // Open-Meteo is credited once on the page, by the link its terms ask for, and not again in this row's summary.
+    expect(screen.getAllByText('Weather data by Open-Meteo.com')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/');
     fireEvent.click(within(sources).getByRole('button', { name: /how this is worked out/i }));
     expect(within(sources).getByRole('link', { name: 'Open-Meteo: Weather Forecast API' })).toHaveAttribute('href', 'https://open-meteo.com/en/docs');
     expect(within(sources).getByRole('link', { name: 'Open-Meteo: Marine Weather API' })).toHaveAttribute('href', 'https://open-meteo.com/en/docs/marine-weather-api');

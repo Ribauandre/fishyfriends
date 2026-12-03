@@ -145,6 +145,34 @@ describe('photo privacy', () => {
     await userEvent.click(await section('Photo privacy').findByRole('button', { name: /check stored photos/i }));
     expect(await section('Photo privacy').findByText(/no stored photos found/i)).toBeInTheDocument();
   });
+
+  test('a clean-up that got through every photo is remembered on this device, and is then one line', async () => {
+    window.localStorage.removeItem('fishyfriends:photo-cleanup');
+    const cleanStoredPhoto = jest.fn().mockResolvedValue('cleaned');
+    const first = renderAdmin({ listStoredPhotos: jest.fn().mockResolvedValue(PHOTOS), cleanStoredPhoto });
+    await userEvent.click(await section('Photo privacy').findByRole('button', { name: /check stored photos/i }));
+    await userEvent.click(await section('Photo privacy').findByRole('button', { name: /remove location data/i }));
+    expect(await section('Photo privacy').findByText(/checked 3 photos: 3 cleaned/i)).toBeInTheDocument();
+    expect(JSON.parse(window.localStorage.getItem('fishyfriends:photo-cleanup'))).toMatchObject({ photos: 3 });
+    first.unmount();
+    // The next visit: no explanation to read again, only that it is done and a way to run it once more.
+    renderAdmin({ listStoredPhotos: jest.fn().mockResolvedValue(PHOTOS), cleanStoredPhoto });
+    expect(await section('Photo privacy').findByRole('heading', { name: 'Stored photos carry no location' })).toBeInTheDocument();
+    expect(section('Photo privacy').queryByText(/phones stamp a photo/i)).not.toBeInTheDocument();
+    await userEvent.click(section('Photo privacy').getByRole('button', { name: /check again/i }));
+    expect(await section('Photo privacy').findByText(/3 photos to go through/i)).toBeInTheDocument();
+    window.localStorage.removeItem('fishyfriends:photo-cleanup');
+  });
+
+  test('a clean-up that left a photo unsaved is not remembered as done', async () => {
+    window.localStorage.removeItem('fishyfriends:photo-cleanup');
+    const cleanStoredPhoto = jest.fn().mockResolvedValueOnce('cleaned').mockResolvedValueOnce('clean').mockResolvedValueOnce('failed');
+    renderAdmin({ listStoredPhotos: jest.fn().mockResolvedValue(PHOTOS), cleanStoredPhoto });
+    await userEvent.click(await section('Photo privacy').findByRole('button', { name: /check stored photos/i }));
+    await userEvent.click(await section('Photo privacy').findByRole('button', { name: /remove location data/i }));
+    expect(await section('Photo privacy').findByText(/1 couldn't be saved/i)).toBeInTheDocument();
+    expect(window.localStorage.getItem('fishyfriends:photo-cleanup')).toBeNull();
+  });
 });
 
 describe('who can open a photo', () => {
@@ -158,7 +186,9 @@ describe('who can open a photo', () => {
     expect(auth.testPhotoLink).toHaveBeenCalledTimes(1);
     expect(auth.setPhotoPrivacy).toHaveBeenCalledWith(true);
     expect(auth.testPhotoLink.mock.invocationCallOrder[0]).toBeLessThan(auth.setPhotoPrivacy.mock.invocationCallOrder[0]);
-    expect(links().getByText(/the old addresses open nothing/i)).toBeInTheDocument();
+    // Done is one line: the heading, with the way back beside it and no paragraph under it.
+    expect(links().getByRole('button', { name: /open them by address again/i })).toBeInTheDocument();
+    expect(links().queryByText(/opens for anyone who has its address|links that run out/i)).not.toBeInTheDocument();
   });
 
   test('changes nothing when a private link does not open a photo', async () => {
@@ -220,8 +250,9 @@ describe('who can listen in live', () => {
     renderAdmin({ checkLiveChannels });
     await userEvent.click(await live().findByRole('button', { name: /check again/i }));
     expect(await live().findByRole('heading', { name: 'Live channels are members-only' })).toBeInTheDocument();
-    expect(live().getByText(/the site's public key alone gets nobody in/i)).toBeInTheDocument();
-    expect(live().queryByText(/allow public access/i)).not.toBeInTheDocument();
+    // Done is one line: the heading, with Check again beside it and nothing more to read.
+    expect(live().getByRole('button', { name: /check again/i })).toBeInTheDocument();
+    expect(live().queryByText(/allow public access|public key/i)).not.toBeInTheDocument();
     expect(checkLiveChannels).toHaveBeenCalledTimes(2);
   });
 
