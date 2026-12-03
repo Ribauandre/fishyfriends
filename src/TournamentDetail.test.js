@@ -233,4 +233,22 @@ describe('spot caught', () => {
     expect(setCatchSpotPrivate).toHaveBeenCalledWith(expect.objectContaining({ id: 's1' }), true);
     await waitFor(() => expect(rowOf('Andre').querySelector('.spot-caught')).toHaveTextContent(/private/i));
   });
+
+  test('an entry logged with its weather wears that too, and it opens', async () => {
+    const weather = { id: 'w1', user_id: 'kev', day: '2026-01-11', hour: 9, tempF: 38.2, highF: 41, lowF: 30, windMph: 12, gustMph: 20, windDir: 315, cloudPct: 100, code: 3, rainIn: 0, pressureHpa: 1021.4, pressureChange: 1.6 };
+    const rows = entries();
+    rows[0] = { ...rows[0], weather };
+    rows[1] = { ...rows[1], weather: { ...weather, id: 'w2' } };
+    useAuth.mockReturnValue(makeBaseAuth({ listTournamentEntries: jest.fn().mockResolvedValue(rows) }));
+    renderDetail();
+    await openRow('Andre');
+    await openRow('Kevin');
+    expect(rowOf('Andre').querySelector('.catch-weather')).toHaveTextContent(/^38°F · Overcast$/);
+    expect(rowOf('Andre').querySelector('.spot-caught')).toHaveTextContent(/^Spot caught$/);
+    // Kevin's has the weather and no spot.
+    expect(rowOf('Kevin').querySelector('.catch-weather')).toHaveTextContent(/^38°F · Overcast$/);
+    expect(rowOf('Kevin').querySelector('.spot-caught')).toBeNull();
+    await userEvent.click(rowOf('Kevin').querySelector('.catch-weather'));
+    expect(screen.getByRole('dialog', { name: "Weather: Kevin's Fluke" })).toBeInTheDocument();
+  });
 });

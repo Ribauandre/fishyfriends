@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import FishIllustration from './components/FishIllustration';
+import MoonIcon from './components/MoonIcon';
 import PlacePicker from './components/PlacePicker';
 import speciesIcon from './utils/speciesOptions';
 import { FRESH_FOR_MINUTES, fetchForecast, isSalt, searchTowns } from './utils/fishingForecast';
-import { KINDS, RULES, answerText, dateOf, dayName, dayPlus, dayText, kindOf, levelOf, listWords, readWeek, thenText, weekAnswer } from './utils/fishingWeek';
+import { KINDS, RULES, answerText, dateOf, dayName, dayPlus, dayText, kindOf, levelOf, listWords, moonText, readWeek, thenText, weekAnswer } from './utils/fishingWeek';
+import { moonOfDay } from './utils/moonPhases';
+import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStart, fetchTides, laterText, loadStations, nearStations, recallStation, rememberStation, spanText, stationFor, tidesOfDay, tidesText } from './utils/tides';
 import { CREW_LOG_DAYS, SEASON_SOURCES, crewCatches, foldCrewRows, inCalendar, monthName, monthOf, speciesForPlace } from './utils/fishingSeasons';
 import { OUT_ARROW } from './utils/glyphs';
 
@@ -26,7 +29,14 @@ const placePath = (id) => `/forecast/${id}`;
 // hour asks nothing.
 const kept = { key: '', forecast: null };
 const keyOf = (places) => places.map((place) => `${place.id}:${place.kind}:${place.lat}:${place.lng}`).join('|');
-export const forgetForecast = () => { kept.key = ''; kept.forecast = null; };
+// The tides read this visit, by station and the day asked from: a station's table for a day
+// never changes, so going to another place and coming back asks NOAA nothing.
+const tideTables = new Map();
+export const forgetForecast = () => { kept.key = ''; kept.forecast = null; tideTables.clear(); };
+
+const moonSaid = (moon) => (/moon$/i.test(moon.name) ? moon.name : `${moon.name} moon`);
+// The moon of each of a list of days at a place `offset` seconds from UTC.
+const moonsOf = (days, offset) => days.map((day) => ({ day, moon: moonOfDay(dayStart(day, offset)) }));
 
 // A day as a bar: tall for good, shorter for fair, a stub for poor, a cross for a day to
 // stay home — a height and a shape as well as a colour. Hatched when it is four or more
@@ -94,6 +104,9 @@ const FROM_OPEN_METEO = [
   { name: 'Weather, hour by hour', what: 'Wind, gusts, rain, the sky, the air, sunrise and sunset for each place, a week ahead: a blend of the national weather models, for the few miles of ground or water round the pin.', service: 'Weather Forecast API', link: 'https://open-meteo.com/en/docs' },
   { name: 'Waves and water temperature', what: 'Wave height and period and sea surface temperature for the open water nearest a salt-water place. A bay gets the ocean outside it, which is why a bay is read for its water temperature and not for its waves.', service: 'Marine Weather API', link: 'https://open-meteo.com/en/docs/marine-weather-api' },
 ];
+const FROM_NOAA = [
+  { name: 'Tides', what: `The times of each day's high and low water at a tide station, on a salt-water place's own page: NOAA's predictions, worked out from that station's record. Wind and weather push the real tide ahead of the tables or behind them.`, service: 'Tide Predictions', link: 'https://tidesandcurrents.noaa.gov/tide_predictions.html' },
+];
 const WORKED_OUT = [
   { name: 'The fishing day', what: 'Half an hour before sunrise to half an hour after sunset, read as a morning and an afternoon. A day is as good as its better half, and says which half that is.' },
   { name: 'Wind, in a small boat or a kayak (ocean, bay, lake)', what: `The Beaufort scale's steps: an average of ${windFair} mph is fair (whitecaps fairly frequent), ${windPoor} poor (many of them), ${windNo} stay home. Gusts count where they are a wind in their own right: ${gustFair} mph fair, ${gustPoor} poor (the Weather Service's small craft advisory is 25 knots), ${gustNo} stay home.`, service: 'National Weather Service: marine criteria', link: 'https://www.weather.gov/phi/criteria-marine' },
@@ -102,6 +115,8 @@ const WORKED_OUT = [
   { name: 'Rain, thunder and cold', what: 'Thunderstorms in the forecast are a day at home on any water. Half an inch in a morning or an afternoon is poor; rain in most of the hours, snow, or a day that never gets above freezing is fair; fog is fair for a boat.', service: 'National Weather Service: lightning safety', link: 'https://www.weather.gov/safety/lightning-outdoors' },
   { name: 'Rivers', what: `The page can't see a river, so it counts the rain already down: ${riseFair} in in a day is taken as enough to bring a stream up and colour it, ${risePoor} in as enough to put it out for the day, ${riseNo} in as flood water, and ${RULES.riseTwoDays} in over two days as a river still on its way down. That is the page's own rule of thumb. The Gauges page has what each river is really doing.` },
   { name: 'The best day', what: 'For one place: the best level, then a day that good all day, then the calmer, then the sooner. For the club: the day that is good at the most places. Four or more days off is an early look and is drawn hatched.' },
+  { name: 'Which tide station', what: `A bay reads the station nearest its pin. So does a beach or an ocean place, unless that station turns more than ${LATE_MINUTES} minutes after the first one within ${TURN_REACH_MILES} miles: that is taken for a bay behind the beach, where the tide can run three or four hours late, and the place reads the nearest station that turns within ${SAME_WATER_MINUTES} minutes of the first. When each station's tide turns is worked out from NOAA's own tables. It is a rule of thumb, and where two seas meet it can pick the wrong one, so the page names the station it is reading and offers the others near it; none is within ${NEAR_MILES} miles of some places.` },
+  { name: 'The moon', what: 'The new moon, the quarters and the full moon are worked out on the page (Jean Meeus\'s method, which lands within a couple of minutes of the Naval Observatory\'s published times) and put on the place\'s own calendar day. Tides run biggest in the days around a new or a full moon. Neither the moon nor the tide changes how a day is rated.', service: 'U.S. Naval Observatory: phases of the moon', link: 'https://aa.usno.navy.mil/data/MoonPhases' },
   { name: 'Fish usually around', what: 'A calendar for New Jersey and the waters beside it, by month and kind of water: when fish are around, never when they may be kept. Seasons, sizes and limits are the state\'s.', links: SEASON_SOURCES },
   { name: 'What the crew has been catching', what: `The club's own log for the last ${CREW_LOG_DAYS} days, a fish counted once however many boards it was logged to.` },
 ];
@@ -113,7 +128,7 @@ function Sources() {
     <h2 className="gauge-sources-heading">
       <button type="button" className="gauge-sources-head" aria-expanded={open} aria-controls={open ? body : undefined} onClick={() => setOpen((value) => !value)}>
         <span className="gauge-sources-name">How this is worked out</span>
-        <span className="gauge-sources-line">Weather data by Open-Meteo.com · a new forecast after an hour</span>
+        <span className="gauge-sources-line">Weather data by Open-Meteo.com · tides by NOAA · a new forecast after an hour</span>
         <span className="expand-icon" aria-hidden="true">{open ? '−' : '+'}</span>
       </button>
     </h2>
@@ -123,13 +138,17 @@ function Sources() {
         <ul>{FROM_OPEN_METEO.map((source) => <li key={source.name}><strong>{source.name}</strong><span>{source.what}</span><a href={source.link} target="_blank" rel="noopener noreferrer">Open-Meteo: {source.service}</a></li>)}</ul>
       </div>
       <div>
+        <h3>From NOAA</h3>
+        <ul>{FROM_NOAA.map((source) => <li key={source.name}><strong>{source.name}</strong><span>{source.what}</span><a href={source.link} target="_blank" rel="noopener noreferrer">NOAA: {source.service}</a></li>)}</ul>
+      </div>
+      <div>
         <h3>Worked out on this page</h3>
         <ul>{WORKED_OUT.map((step) => <li key={step.name}><strong>{step.name}</strong><span>{step.what}</span>
           {step.link && <a href={step.link} target="_blank" rel="noopener noreferrer">{step.service}</a>}
           {(step.links || []).map((source) => <a key={source.href} href={source.href} target="_blank" rel="noopener noreferrer">{source.label}</a>)}
         </li>)}</ul>
       </div>
-      <p className="month-empty">A forecast, not a promise. Nothing here knows the tide, the boat, the ramp or the colour of the water, and nothing Open-Meteo says is kept by the club. Check the marine forecast before you leave the dock.</p>
+      <p className="month-empty">A forecast, not a promise. Nothing here knows the boat, the ramp or the colour of the water, a tide table is a prediction too, and nothing Open-Meteo or NOAA says is kept by the club. Check the marine forecast before you leave the dock.</p>
     </div>}
   </section>;
 }
@@ -223,8 +242,105 @@ function Around({ place, month, logged }) {
   </section>;
 }
 
+// The tides for a salt-water place's week: which of NOAA's stations are near it, the one
+// being read (the one utils/tides.js picks for that kind of water — `usual` — unless this
+// device was told another), and that station's highs and lows from the first day on show.
+// One request when the page opens, and none on the list.
+function useTides(place, week, fetchImpl) {
+  const { id, lat, lng, kind } = place;
+  const salt = Boolean(kindOf(kind)?.salt);
+  const [stations, setStations] = useState(null);
+  const [usual, setUsual] = useState('');
+  const [picked, setPicked] = useState('');
+  const [read, setRead] = useState({ key: '', tides: null, problem: '' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!salt) return undefined;
+    let live = true;
+    loadStations()
+      .then((all) => {
+        if (!live) return;
+        const near = nearStations({ lat, lng, kind }, all);
+        const own = stationFor({ lat, lng, kind }, all)?.id || '';
+        const before = recallStation(id);
+        setStations(near);
+        setUsual(own);
+        setPicked(near.some((station) => station.id === before) ? before : own);
+      })
+      .catch(() => { if (live) setStations(false); });
+    return () => { live = false; };
+  }, [salt, id, lat, lng, kind, attempt]);
+
+  const first = week?.days?.[0]?.day || '';
+  const offset = week?.offset || 0;
+  const key = salt && picked && first ? `${picked}:${first}:${offset}` : '';
+  useEffect(() => {
+    if (!key) return undefined;
+    if (tideTables.has(key)) { setRead({ key, tides: tideTables.get(key), problem: '' }); return undefined; }
+    let live = true;
+    setRead({ key, tides: null, problem: '' });
+    fetchTides(picked, dayStart(first, offset), { fetchImpl })
+      .then((tides) => {
+        if (!tides.length) throw new Error('The tide tables have nothing for this station just now.');
+        tideTables.set(key, tides);
+        if (live) setRead({ key, tides, problem: '' });
+      })
+      .catch((failure) => { if (live) setRead({ key, tides: null, problem: failure.message || 'The tide tables couldn\'t be read just now.' }); });
+    return () => { live = false; };
+  }, [key, picked, first, offset, fetchImpl, attempt]);
+
+  const mine = read.key === key ? read : { tides: null, problem: '' };
+  return {
+    salt, stations, picked, usual, offset,
+    tides: mine.tides,
+    problem: stations === false ? 'The list of tide stations couldn\'t be loaded.' : mine.problem,
+    waiting: salt && (stations === null || (Boolean(key) && !mine.tides && !mine.problem)),
+    pick: (stationId) => { rememberStation(id, stationId); setPicked(stationId); },
+    retry: () => setAttempt((count) => count + 1),
+  };
+}
+
+const milesOff = (miles) => (miles < 0.1 ? 'at the pin' : `${miles} mi`);
+
+// What is said under the station: how far off it is, why this one, and whose numbers they
+// are. The nearest is not always the reader's water — a mile across a barrier island the tide
+// turns hours later — so where the page has passed over the nearest it says so, and which
+// way to look. (How far off is said here as well as in the list: a phone cuts the list's
+// line short.)
+function stationNote(tide, station, bay) {
+  const nearest = tide.stations[0];
+  const off = station.miles < 0.1 ? 'At the pin' : `${station.miles} mi from the pin`;
+  const timed = tide.stations.some((one) => one.later !== null);
+  if (tide.stations.length < 2) return `${off}. NOAA's predictions.`;
+  if (station.id !== tide.usual) return `${off}: the station you picked. NOAA's predictions.`;
+  if (station.id !== nearest.id && station.later !== null && nearest.later !== null) return `${off}. Not the nearest: ${nearest.name} turns ${spanText(nearest.later - station.later)} after it, the mark of a bay behind the beach. Pick it if that is your water. NOAA's predictions.`;
+  if (bay) return `${off}, the nearest station. A bay runs hours behind the ocean outside it${timed ? ': the list says by how much, so pick the one on your water' : ', so pick the one on your water'}. NOAA's predictions.`;
+  return `${off}, the nearest station. NOAA's predictions${timed ? '; the list says how long after the first nearby each one\'s tide turns' : ''}.`;
+}
+
+// Which tide station a place is reading, with the others near enough to be the right one.
+function TideStation({ tide, bay }) {
+  if (!tide.salt) return null;
+  if (tide.stations === null) return <p className="forecast-tide" role="status">Finding the nearest tide station...</p>;
+  if (tide.stations === false) return <p className="forecast-tide" role="alert">{tide.problem} <button type="button" className="text-link" onClick={tide.retry}>Try again</button></p>;
+  if (tide.stations.length === 0) return <p className="forecast-tide">No tides for this place: NOAA has no tide station within {NEAR_MILES} miles of its pin.</p>;
+  const station = tide.stations.find((one) => one.id === tide.picked) || tide.stations[0];
+  return <div className="forecast-tide">
+    {tide.stations.length > 1
+      ? <label className="forecast-tide-pick"><span>Tides at</span><select value={station.id} onChange={(event) => tide.pick(event.target.value)}>{tide.stations.map((one) => <option key={one.id} value={one.id}>{one.name} · {milesOff(one.miles)}{one.later === null ? '' : ` · ${laterText(one.later)}`}</option>)}</select></label>
+      : <p className="forecast-tide-pick"><span>Tides at</span><strong>{station.name}</strong></p>}
+    <p className="forecast-tide-note">
+      {stationNote(tide, station, bay)}{' '}
+      <a href={`https://tidesandcurrents.noaa.gov/noaatidepredictions.html?id=${station.id}`} target="_blank" rel="noopener noreferrer">The full table {OUT_ARROW}</a>
+    </p>
+    {tide.problem && <p className="forecast-tide-problem" role="alert">{tide.problem} <button type="button" className="text-link" onClick={tide.retry}>Try again</button></p>}
+  </div>;
+}
+
 // A place's own page: the best day, the week a day to a line, and the fish.
-function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, canRemove, headingRef, onBack, onRefresh, onRemove }) {
+function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, canRemove, headingRef, fetchImpl, onBack, onRefresh, onRemove }) {
+  const tide = useTides(place, week, fetchImpl);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [refused, setRefused] = useState('');
@@ -232,6 +348,9 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
   const best = week?.best || null;
   const today = week?.today || '';
   const inUs = place.lat > 24 && place.lat < 50 && place.lng > -125 && place.lng < -66;
+  const moons = useMemo(() => (week ? moonsOf(week.days.map((day) => day.day), week.offset) : []), [week]);
+  const moonLine = moonText(moons, today, { salt: kind.salt });
+  const lead = moons.find((entry) => entry.moon?.key) || moons[0];
 
   async function remove() {
     setRemoving(true); setRefused('');
@@ -267,17 +386,27 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
 
       <section className="gauge-chart-card forecast-days" aria-label="The week, day by day">
         {!week && <p className="month-empty gauge-note is-waiting" role="status">{lost ? 'The forecast couldn\'t be read.' : (waiting ? 'Reading the forecast...' : 'The forecast has nothing for this place.')}</p>}
+        {week && <div className="forecast-sky">
+          <TideStation tide={tide} bay={place.kind === 'bay'} />
+          {moonLine && <p className="forecast-moon"><MoonIcon moon={lead?.moon} size={16} /><span>{moonLine}</span></p>}
+        </div>}
         {week && <ol>
-          {week.days.map((day) => <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
-            <span className="forecast-day-name"><strong>{dayName(day.day, today)}</strong><span>{dayName(day.day, today, { short: true })} {dateOf(day.day)}</span></span>
+          {week.days.map((day, index) => { const moon = moons[index]?.moon; const dayTides = tide.tides ? tidesOfDay(tide.tides, dayStart(day.day, tide.offset)) : null; return <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
+            <span className="forecast-day-name"><strong>{dayName(day.day, today)}</strong><span>{dayName(day.day, today, { short: true })} {dateOf(day.day)}</span>
+              {moon && (moon.key
+                ? <span className="forecast-day-moon is-phase"><MoonIcon moon={moon} size={13} />{moon.name}</span>
+                : <span className="forecast-day-moon" role="img" aria-label={moonSaid(moon)} title={moonSaid(moon)}><MoonIcon moon={moon} size={13} /></span>)}
+            </span>
             <DayMark day={day} />
             <span className="forecast-day-read">
               <strong>{day.level ? `${levelOf(day.level).label} ${whenWords(day)}` : 'Over for today'}{day.early && <em> · early look</em>}</strong>
               {day.level && day.level !== 'good' && <span className="forecast-day-why">{listWords(day.why).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
               {day.facts.length > 0 && <span className="forecast-day-facts">{day.facts.join(' · ')}</span>}
               {day.then && <span className="forecast-day-then">{thenText(day)}.</span>}
+              {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tidesText(dayTides, tide.offset)}</span>}
+              {!dayTides && tide.waiting && <span className="forecast-day-tides is-waiting"><b>Tides</b> ...</span>}
             </span>
-          </li>)}
+          </li>; })}
         </ol>}
         {week && <Key />}
         {week && inUs && kind.salt && <p className="forecast-out"><a href={`https://forecast.weather.gov/MapClick.php?lat=${place.lat}&lon=${place.lng}`} target="_blank" rel="noopener noreferrer">The Weather Service's forecast for this spot {OUT_ARROW}</a></p>}
@@ -406,7 +535,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
     return <main className="content-shell gauges-page forecast-page is-river">
       {problem && <p className="form-error gauge-problem" role="alert">{problem}</p>}
       <PlaceView key={selected.id} place={selected} week={read?.week || null} waiting={busy || (!forecast && !lost)} lost={lost} seaFailed={Boolean(forecast?.seaFailed)} at={forecast?.at || 0} logged={logged}
-        busy={busy} canRemove={Boolean(isAdmin || (selected.added_by && selected.added_by === user?.id))} headingRef={heading}
+        busy={busy} canRemove={Boolean(isAdmin || (selected.added_by && selected.added_by === user?.id))} headingRef={heading} fetchImpl={fetchImpl}
         onBack={back} onRefresh={() => load(places, { force: true })} onRemove={remove} />
     </main>;
   }
@@ -432,6 +561,11 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
   const aroundIn = (salt) => { const seen = []; for (const { place } of shown) if (isSalt(place.kind) === salt) for (const entry of speciesForPlace(place, month)) if (!seen.includes(entry.label)) seen.push(entry.label); return seen; };
   const saltFish = aroundIn(true); const freshFish = aroundIn(false);
   const crewLine = crewCatches(fish, { today: localDay(clock()) }).slice(0, 4);
+  // The week's moon, on the first place's own days (the club's waters share a clock, near enough).
+  const moons = moonsOf(columns, rated[0]?.week.offset || 0);
+  const moonByDay = new Map(moons.map((entry) => [entry.day, entry.moon]));
+  const moonLine = moonText(moons, today, { salt: shown.some(({ place }) => isSalt(place.kind)) });
+  const leadMoon = (moons.find((entry) => entry.moon?.key) || moons[0])?.moon;
 
   return <main className="content-shell gauges-page forecast-page">
     <div className="page-intro">
@@ -444,6 +578,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
             Usually around in {monthName(month)}: {[saltFish.length > 0 && `${listWords(saltFish.slice(0, 4))} in the salt`, freshFish.length > 0 && `${listWords(freshFish.slice(0, 4))} in fresh water`].filter(Boolean).join('; ')}.
           </p>}
           {rated.length > 0 && crewLine.length > 0 && <p className="gauge-water forecast-crew">The crew's last {CREW_LOG_DAYS} days: {crewLine.map((entry) => `${entry.species} ×${entry.count}`).join(', ')}.</p>}
+          {rated.length > 0 && moonLine && <p className="gauge-water forecast-moon"><MoonIcon moon={leadMoon} size={15} /><span>{moonLine}</span></p>}
         </div>
       </div>
       <FishIllustration species="stripedbass" className="intro-sticker" />
@@ -455,7 +590,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
       {counts.salt > 0 && counts.fresh > 0 && <div className="gauge-tools"><WaterFilter counts={counts} only={filter} onPick={setOnly} /></div>}
 
       <div className="river-list forecast-list">
-        {columns.length > 0 && <div className="forecast-list-head" aria-hidden="true"><span>Place</span><span className="forecast-row-week">{columns.map((day) => <span key={day} className="forecast-cell"><em>{dayName(day, today, { short: true })}</em><b>{dateOf(day)}</b></span>)}</span><span>Best day</span><span /></div>}
+        {columns.length > 0 && <div className="forecast-list-head" aria-hidden="true"><span>Place</span><span className="forecast-row-week">{columns.map((day) => <span key={day} className="forecast-cell"><em>{dayName(day, today, { short: true })}</em><b>{dateOf(day)}</b>{moonByDay.get(day)?.key && <MoonIcon moon={moonByDay.get(day)} size={11} />}</span>)}</span><span>Best day</span><span /></div>}
         <ul aria-label="Places">
           {shown.map(({ place, week }) => <PlaceRow key={place.id} place={place} week={week} columns={columns} today={today} waiting={busy || (!forecast && !lost)} onOpen={() => { listScroll.current = window.scrollY; }} />)}
         </ul>

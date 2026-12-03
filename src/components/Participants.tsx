@@ -6,12 +6,15 @@ import Photo from './Photo';
 import LikeButton from './LikeButton';
 import PostMenu from './PostMenu';
 import SpotCaught from './SpotCaught';
+import CatchWeather from './CatchWeather';
 import speciesIcon from '../utils/speciesOptions';
 
 // `spot`: where the catch's photo says it was taken, if its poster left that on (and, for
-// anybody else, shared it): components/SpotCaught.js.
+// anybody else, shared it): components/SpotCaught.js. `weather`: what it was doing there
+// when the photo was taken, if it was logged with the catch: components/CatchWeather.js.
 type Spot = { id: string; user_id: string; lat: number; lng: number; is_private: boolean };
-type Catch = { id: string; user_id: string; angler_name: string; angler_avatar_url?: string; month: string; species: string; caught_at: string | null; photo_url: string; spot?: Spot | null };
+type Weather = { day: string; hour: number | null } & Record<string, unknown>;
+type Catch = { id: string; user_id: string; angler_name: string; angler_avatar_url?: string; month: string; species: string; caught_at: string | null; photo_url: string; spot?: Spot | null; weather?: Weather | null };
 type SpotChange = (change: unknown) => void;
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -56,6 +59,7 @@ function MonthCatchGroup({ entries, currentUserId, onDelete, highlightId, highli
 function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightCommentId, onSpotChange }: { entry: Catch; currentUserId?: string; onDelete: (id: string) => void; highlighted?: boolean; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const [imageOpen, setImageOpen] = React.useState(false);
   const spot = entry.spot ? <SpotCaught spot={entry.spot} title={`${entry.angler_name}'s ${entry.species}`} onChange={onSpotChange} /> : null;
+  const weather = entry.weather ? <CatchWeather weather={entry.weather} title={`${entry.angler_name}'s ${entry.species}`} /> : null;
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
     if (highlighted) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -74,7 +78,7 @@ function MonthCatch({ entry, currentUserId, onDelete, highlighted, highlightComm
       <div><strong>{entry.angler_name}</strong><span>{entry.caught_at || ''}</span></div>
     </div>
     <div className="catch-card-actions">
-      {spot && <div className="catch-card-spot">{spot}</div>}
+      {(spot || weather) && <div className="catch-card-spot catch-extras">{spot}{weather}</div>}
       <LikeButton targetType="fish_year_catch" targetId={entry.id} ownerId={entry.user_id} />
       <FishYearCatchComments catchId={entry.id} ownerId={entry.user_id} defaultOpen={highlighted} highlightCommentId={highlightCommentId} />
     </div>

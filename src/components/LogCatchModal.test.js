@@ -5,8 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 import LogCatchModal from './LogCatchModal';
 import { useAuth } from '../context/AuthContext';
 import { jpegWithExif } from '../test-utils/photoBytes';
+import { fetchCatchWeather } from '../utils/catchWeather';
 
 jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
+// What Open-Meteo says of a place and a day is the fetcher's own business
+// (utils/catchWeather.test.js): here it answers what a test tells it to, and nothing unless told.
+jest.mock('../utils/catchWeather', () => ({ ...jest.requireActual('../utils/catchWeather'), fetchCatchWeather: jest.fn() }));
 
 beforeEach(() => window.localStorage.clear());
 
@@ -324,5 +328,196 @@ describe('a photo that says where it was taken', () => {
     await submit();
     const done = await screen.findByRole('dialog', { name: /catch logged/i });
     expect(within(done).queryByText(/couldn't be saved/i)).not.toBeInTheDocument();
+  });
+});
+
+// --- The weather where the photo was taken -----------------------------------------------------
+describe('the weather where a photo was taken', () => {
+  const photoAt = (lat, lng, name = 'fish.jpg') => new File([jpegWithExif({ lat, lng, date: '2026:07:11 09:30:00' })], name, { type: 'image/jpeg' });
+  const photoNowhere = () => new File([jpegWithExif({ date: '2026:07:11 09:30:00' })], 'screenshot.jpg', { type: 'image/jpeg' });
+  const pickPhoto = (file) => userEvent.upload(screen.getByLabelText('Photo'), file);
+  const submit = () => userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+  const atNine = { day: '2026-07-11', hour: 9, tempF: 71.4, highF: 77, lowF: 68.1, windMph: 18, gustMph: 22.1, windDir: 337, cloudPct: 0, code: 0, rainIn: 0, pressureHpa: 1017.3, pressureChange: -1.2 };
+  const allDay = { ...atNine, hour: null, tempF: null, windMph: 21, code: 3, pressureChange: null };
+  // The hour's weather for the photo's own day, the whole day's for any other.
+  const answering = () => fetchCatchWeather.mockImplementation(async ({ date, hour }) => (!date ? null : (hour === null || hour === undefined ? { ...allDay, day: date } : { ...atNine, day: date, hour })));
+  const block = (name) => screen.findByRole('group', { name });
+
+  test('is looked up for the photo\'s place, day and hour, and shown under the date before anything is posted', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    expect(screen.queryByRole('group', { name: /^Weather/ })).not.toBeInTheDocument();
+    const file = photoAt(40.4612, -73.9977);
+    await pickPhoto(file);
+
+    const weather = await block('Weather at 9 AM');
+    expect(fetchCatchWeather).toHaveBeenLastCalledWith({ lat: 40.4612, lng: -73.9977, date: '2026-07-11', hour: 9 });
+    expect(within(weather).getByText('71°F · Wind NNW 18 mph · Clear')).toBeInTheDocument();
+    expect(within(weather).getByText('Looked up for where the photo was taken. The crew will see it on your catch.')).toBeInTheDocument();
+    // Whose numbers they are, beside them.
+    expect(within(weather).getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/');
+    expect(auth.logFishYearCatch).not.toHaveBeenCalled();
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ file, caughtAt: '2026-07-11', weather: atNine }));
+  });
+
+  test('a catch date that isn\'t the photo\'s gets that whole day\'s weather, and says so', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await block('Weather at 9 AM');
+
+    await fillCatch({ date: '2026-07-10' });
+    const weather = await block('Weather that day');
+    expect(fetchCatchWeather).toHaveBeenLastCalledWith({ lat: 40.4612, lng: -73.9977, date: '2026-07-10', hour: null });
+    expect(within(weather).getByText('68 to 77°F · Wind NNW up to 21 mph · Overcast')).toBeInTheDocument();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ caughtAt: '2026-07-10', weather: { ...allDay, day: '2026-07-10' } }));
+  });
+
+  test('the same weather goes to every place the fish is logged', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await block('Weather at 9 AM');
+    await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.type(screen.getByLabelText(/length/i), '22');
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    for (const writer of [auth.logFishYearCatch, auth.uploadPersonalBest, auth.submitTournamentEntry, auth.logTripCatch]) expect(writer).toHaveBeenCalledWith(expect.objectContaining({ weather: atNine }));
+  });
+
+  test('it goes on the catch whatever is decided about the spot, and the form says which of the two the crew sees', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const weather = await block('Weather at 9 AM');
+    await userEvent.click(screen.getByRole('checkbox', { name: /keep this spot private/i }));
+    expect(within(weather).getByText('Looked up for where the photo was taken. The crew will see it on your catch: the weather, not the spot.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /leave the spot off this catch/i }));
+    expect(within(weather).getByText(/the weather, not the spot\./)).toBeInTheDocument();
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null, weather: atNine }));
+  });
+
+  test('can be left off the catch, and put back', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const weather = await block('Weather at 9 AM');
+    await userEvent.click(within(weather).getByRole('button', { name: /leave the weather off this catch/i }));
+    expect(within(weather).getByText(/left off: this catch goes up with no weather\./i)).toBeInTheDocument();
+    expect(within(weather).queryByText(/71°F/)).not.toBeInTheDocument();
+    await userEvent.click(within(weather).getByRole('button', { name: /put it back/i }));
+    expect(within(weather).getByText('71°F · Wind NNW 18 mph · Clear')).toBeInTheDocument();
+    await userEvent.click(within(weather).getByRole('button', { name: /leave the weather off this catch/i }));
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null, spot: { lat: 40.4612, lng: -73.9977, isPrivate: false } }));
+  });
+
+  test('when none can be found the form says so, and the catch goes up without', async () => {
+    fetchCatchWeather.mockResolvedValue(null);
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    const weather = await block('Weather that day');
+    expect(await within(weather).findByText('No weather could be found for that day, so none goes on this catch.')).toBeInTheDocument();
+    expect(within(weather).queryByRole('button')).not.toBeInTheDocument();
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null }));
+  });
+
+  test('a lookup that fails is no weather, never a catch that can\'t be logged', async () => {
+    fetchCatchWeather.mockRejectedValue(new Error('offline'));
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    expect(await screen.findByText('No weather could be found for that day, so none goes on this catch.')).toBeInTheDocument();
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null }));
+  });
+
+  test('a photo that doesn\'t say where is asked about nothing, and so is a catch with no photo', async () => {
+    answering();
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoNowhere());
+    await waitFor(() => expect(document.querySelector('input[type="date"]')).toHaveValue('2026-07-11'));
+    await fillCatch();
+    expect(screen.queryByRole('group', { name: /^Weather/ })).not.toBeInTheDocument();
+    expect(fetchCatchWeather).not.toHaveBeenCalled();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: null }));
+  });
+
+  test('another photo brings its own weather, and one that doesn\'t say where takes the last away', async () => {
+    answering();
+    useAuth.mockReturnValue(makeAuth());
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await block('Weather at 9 AM');
+    await pickPhoto(photoAt(39.8055, -74.0946, 'second.jpg'));
+    await waitFor(() => expect(fetchCatchWeather).toHaveBeenLastCalledWith({ lat: 39.8055, lng: -74.0946, date: '2026-07-11', hour: 9 }));
+    await pickPhoto(photoNowhere());
+    await waitFor(() => expect(screen.queryByRole('group', { name: /^Weather/ })).not.toBeInTheDocument());
+  });
+
+  test('a catch posted while the weather is still on its way waits for it', async () => {
+    let arrive;
+    fetchCatchWeather.mockImplementation(({ date }) => (date === '2026-07-11' ? new Promise((resolve) => { arrive = resolve; }) : Promise.resolve(null)));
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await fillCatch();
+    expect(await screen.findByText('Looking up the weather where the photo was taken...')).toBeInTheDocument();
+    await submit();
+    expect(auth.logFishYearCatch).not.toHaveBeenCalled();
+    arrive(atNine);
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ weather: atNine }));
+  });
+
+  test('if the catch went in but the weather couldn\'t be saved, the form says so', async () => {
+    answering();
+    useAuth.mockReturnValue(makeAuth({ logFishYearCatch: jest.fn().mockResolvedValue({ error: null, catchEntry: { id: 'fy-1' }, weatherFailed: true }) }));
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await block('Weather at 9 AM');
+    await fillCatch();
+    await submit();
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(within(done).getByText(/the catch is in, but the weather couldn't be saved with it\./i)).toBeInTheDocument();
   });
 });

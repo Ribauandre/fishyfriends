@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SpeciesSelect from './SpeciesSelect';
 import SpotMap from './SpotMap';
-import extractPhotoDate from '../utils/photoDate';
+import { extractPhotoMoment } from '../utils/photoDate';
 import extractPhotoLocation from '../utils/photoLocation';
 import { formatSpot, recallSpotPrivate, rememberSpotPrivate } from '../utils/catchSpots';
+import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeather';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
 import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../utils/catchDestinations';
@@ -22,9 +23,16 @@ import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../u
 // the catch unless the box to keep it private is ticked — which starts where it was last left
 // on this device — and it can be left off altogether. The photo itself is stored without it
 // either way.
+//
+// A photo that says where also gets the weather: what it was doing there on the catch's date
+// (at the hour on the photo's own clock, while the date is still the photo's), looked up
+// from Open-Meteo by utils/catchWeather.js and shown under the date before anything is
+// posted. It goes on the catch for the crew — whatever was decided about the spot, since it
+// holds no place — unless it is left off here.
 export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch } = useAuth();
-  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, spot: null, spotOff: false, spotPrivate: recallSpotPrivate() }));
+  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), weatherOff: false }));
+  const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
   const [tournaments, setTournaments] = useState([]);
   const [trips, setTrips] = useState([]);
   const [picks, setPicks] = useState(() => ({
@@ -40,6 +48,8 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   // A second tap can land before `saving` re-renders the button disabled, so the guard that
   // actually stops a double submit is synchronous.
   const savingRef = useRef(false);
+  // The weather being asked about, so a catch posted the moment its photo was picked can wait for it.
+  const weatherAsk = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -48,6 +58,23 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The weather where the photo was taken, on the catch's date: at the photo's hour while the
+  // date is still the photo's, and for the whole day once it has been changed. Asked again
+  // when the photo or the date changes (the same place and day is only ever asked about once).
+  const weatherHour = form.photoDate && form.date === form.photoDate ? form.photoHour : null;
+  const weatherKey = form.photoFile && form.spot ? `${form.spot.lat},${form.spot.lng}|${form.date}|${weatherHour ?? ''}` : '';
+  useEffect(() => {
+    if (!weatherKey) { weatherAsk.current = null; setWeather({ key: '', status: 'none', value: null }); return undefined; }
+    let live = true;
+    setWeather({ key: weatherKey, status: 'asking', value: null });
+    const asked = Promise.resolve(fetchCatchWeather({ lat: form.spot.lat, lng: form.spot.lng, date: form.date, hour: weatherHour })).catch(() => null);
+    weatherAsk.current = { key: weatherKey, asked };
+    asked.then((value) => { if (live) setWeather({ key: weatherKey, status: value ? 'ready' : 'none', value: value || null }); });
+    return () => { live = false; };
+    // (Everything it reads is in the key.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weatherKey]);
 
   const eligible = useMemo(() => eligibleDestinations({ date: form.date, fishYear: FISH_YEAR, tournaments, trips, userId: user?.id }), [form.date, tournaments, trips, user?.id]);
   // Only what the date allows is sent, whatever was ticked before the date changed.
@@ -62,11 +89,11 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   async function handlePhoto(event) {
     const file = event.target.files?.[0];
     if (!file) return;
-    // (The last photo's spot goes with the last photo.)
-    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, spot: null, spotOff: false }));
-    const [takenAt, spot] = await Promise.all([extractPhotoDate(file), extractPhotoLocation(file)]);
+    // (The last photo's spot, and its weather, go with the last photo.)
+    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, weatherOff: false }));
+    const [takenAt, spot] = await Promise.all([extractPhotoMoment(file), extractPhotoLocation(file)]);
     // Another photo may have been picked while this one was being read.
-    setForm((previous) => (previous.photoFile !== file ? previous : { ...previous, ...(takenAt ? { date: takenAt, dateFromPhoto: true } : {}), spot }));
+    setForm((previous) => (previous.photoFile !== file ? previous : { ...previous, ...(takenAt ? { date: takenAt.date, dateFromPhoto: true, photoDate: takenAt.date, photoHour: takenAt.hour } : {}), spot }));
   }
 
   const toggle = (key, id) => setPicks((previous) => (id === undefined
@@ -83,7 +110,13 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
     // The spot goes to every place the fish is logged, with the one choice made here.
     const spot = form.photoFile && form.spot && !form.spotOff ? { lat: form.spot.lat, lng: form.spot.lng, isPrivate: form.spotPrivate } : null;
     if (spot) rememberSpotPrivate(form.spotPrivate);
-    const base = { species: form.species, caughtAt: form.date, file: form.photoFile, spot };
+    // The weather goes with it too, unless it was left off. If it is still on its way (a catch
+    // posted the moment its photo was picked) it is waited for, but not for long.
+    let logWeather = null;
+    if (weatherKey && !form.weatherOff && weatherAsk.current?.key === weatherKey) {
+      logWeather = await Promise.race([weatherAsk.current.asked, new Promise((resolve) => { setTimeout(() => resolve(null), 6000); })]);
+    }
+    const base = { species: form.species, caughtAt: form.date, file: form.photoFile, spot, weather: logWeather || null };
     const jobs = [];
     if (activePicks.fishYear) jobs.push({ key: 'fishYear', label: `Fish Year ${FISH_YEAR}`, run: () => logFishYearCatch({ ...base, year: FISH_YEAR, month: monthFromDate(form.date) }), link: (result) => `/fish-year?catch=${result.catchEntry?.id || ''}` });
     if (activePicks.personalBest) jobs.push({ key: 'personalBest', label: 'Personal best', run: () => uploadPersonalBest({ ...base, sizeLabel: sizeLabel(checked.lengthIn, checked.weightLb) }), link: (result) => `/profile?best=${result.bestEntry?.id || ''}` });
@@ -130,6 +163,7 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
           {done.map((job) => <li key={job.key}><span aria-hidden="true">✓</span> <Link className="text-link" to={job.link(job.result)} onClick={onClose}>{job.label} →</Link></li>)}
         </ul>
         {done.some((job) => job.result?.spotFailed) && <p className="form-error">The catch is in, but its spot couldn't be saved with it.</p>}
+        {done.some((job) => job.result?.weatherFailed) && <p className="form-error">The catch is in, but the weather couldn't be saved with it.</p>}
         <div className="form-actions"><button className="button button-primary" type="button" onClick={onClose}>Done <span>→</span></button></div>
       </div>
     </div>;
@@ -162,6 +196,20 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
           </>}
       </fieldset>}
       <label>Date<input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value, dateFromPhoto: false })} />{form.dateFromPhoto && <span className="field-hint">✓ Grabbed from the photo</span>}</label>
+      {weatherKey && <fieldset className="log-catch-weather">
+        <legend>Weather {weather.value ? weatherWhen(weather.value) : 'that day'}</legend>
+        {form.weatherOff && <p className="log-catch-spot-off">Left off: this catch goes up with no weather. <button type="button" className="text-link" onClick={() => setForm({ ...form, weatherOff: false })}>Put it back</button></p>}
+        {!form.weatherOff && weather.status === 'asking' && <p className="spot-note" role="status">Looking up the weather where the photo was taken...</p>}
+        {!form.weatherOff && weather.status === 'none' && <p className="spot-note" role="status">No weather could be found for that day, so none goes on this catch.</p>}
+        {!form.weatherOff && weather.value && <>
+          <p className="catch-weather-line">{weatherLine(weather.value)}</p>
+          <p className="spot-note" aria-live="polite">Looked up for where the photo was taken. The crew will see it on your catch{form.spotOff || form.spotPrivate ? ': the weather, not the spot' : ''}.</p>
+          <p className="log-catch-weather-foot">
+            <button type="button" className="text-link log-catch-spot-leave" onClick={() => setForm({ ...form, weatherOff: true })}>Leave the weather off this catch</button>
+            <a className="forecast-credit" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
+          </p>
+        </>}
+      </fieldset>}
       <label>Species<SpeciesSelect value={form.species} onChange={(species) => setForm({ ...form, species })} /></label>
       <div className="log-catch-sizes">
         <label>Length (in){needsLength ? '' : ' — optional'}<input type="number" inputMode="decimal" step="0.1" min="0" value={form.length} onChange={(event) => setForm({ ...form, length: event.target.value })} /></label>

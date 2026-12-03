@@ -6,6 +6,7 @@ import LikeButton from './LikeButton';
 import PersonalBestComments from './PersonalBestComments';
 import PostMenu from './PostMenu';
 import SpotCaught from './SpotCaught';
+import CatchWeather from './CatchWeather';
 import iconFor from '../utils/speciesOptions';
 
 // One personal best: photo (or the species art), size and date, likes and comments. Used on
@@ -15,6 +16,7 @@ import iconFor from '../utils/speciesOptions';
 export default function AnglerBestItem({ best, profile, anglerName, isOwner, onDelete, highlighted, highlightCommentId, onSpotChange }) {
   const [imageOpen, setImageOpen] = useState(false);
   const spot = best.spot ? <SpotCaught spot={best.spot} title={`${anglerName}'s ${best.species}`} onChange={onSpotChange} /> : null;
+  const weather = best.weather ? <CatchWeather weather={best.weather} title={`${anglerName}'s ${best.species}`} /> : null;
   const ref = useRef(null);
 
   function scrollToSelf() {
@@ -40,7 +42,7 @@ export default function AnglerBestItem({ best, profile, anglerName, isOwner, onD
       <span className="personal-best-tag">Personal best</span>
       <strong>{best.species}</strong>
       <span>{best.size_label || 'size unknown'}{best.caught_at ? ` · ${best.caught_at}` : ''}</span>
-      {spot}
+      {(spot || weather) && <div className="catch-extras">{spot}{weather}</div>}
       <LikeButton targetType="personal_best" targetId={best.id} ownerId={profile.id} />
       <PersonalBestComments personalBestId={best.id} ownerId={profile.id} defaultOpen={highlighted} highlightCommentId={highlightCommentId} />
     </div>

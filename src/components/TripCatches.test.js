@@ -76,3 +76,21 @@ test('taking it off removes the label and leaves the catch', async () => {
   expect(cardOf('Fluke · 20"')).toBeInTheDocument();
   expect(labelOn('Sea Robin')).toBeInTheDocument();
 });
+
+test('a trip catch logged with its weather wears that too, with a spot or without one', async () => {
+  const weather = { id: 'w1', user_id: 'kev', day: '2026-01-11', hour: 9, tempF: 38.2, highF: 41, lowF: 30, windMph: 12, gustMph: 20, windDir: 315, cloudPct: 100, code: 3, rainIn: 0, pressureHpa: 1021.4, pressureChange: 1.6 };
+  const rows = catches();
+  rows[2] = { ...rows[2], weather };
+  rows[3] = { ...rows[3], weather: { ...weather, id: 'w2' } };
+  useAuth.mockReturnValue(makeAuth({ listTripCatches: jest.fn().mockResolvedValue(rows) }));
+  renderCatches();
+  await screen.findByText('Sea Robin');
+  const weatherOn = (text) => cardOf(text).querySelector('.catch-weather');
+  expect(weatherOn('Sea Robin')).toHaveTextContent(/^38°F · Overcast$/);
+  expect(labelOn('Sea Robin')).toBeInTheDocument();
+  expect(weatherOn('Porgy · 12"')).toHaveTextContent(/^38°F · Overcast$/);
+  expect(labelOn('Porgy · 12"')).toBeNull();
+  expect(weatherOn('Bluefish · 24"')).toBeNull();
+  await userEvent.click(weatherOn('Porgy · 12"'));
+  expect(screen.getByRole('dialog', { name: "Weather: Kevin's Porgy" })).toHaveTextContent('NW 12 mph, gusts 20');
+});

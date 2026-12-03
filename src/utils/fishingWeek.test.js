@@ -1,7 +1,9 @@
 import {
   KINDS, LEVELS, RULES, SURE_DAYS, WEEK_DAYS, airText, answerText, compass, dateOf, dayAt, dayName, dayPlus, dayText, factsOf, kindOf, levelOf,
-  limitsFor, listWords, measure, rainText, readDay, readWeek, thenText, wavesText, weekAnswer, windText,
+  limitsFor, listWords, measure, moonText, rainText, readDay, readWeek, thenText, wavesText, weekAnswer, windText,
 } from './fishingWeek';
+import { moonOfDay } from './moonPhases';
+import { dayStart } from './tides';
 import { CALM, localTime, makeForecast } from '../test-utils/forecastFixture';
 
 const START = '2026-12-03';
@@ -385,5 +387,40 @@ describe('the week across the club\'s places', () => {
     expect(weekAnswer([{ place: place('lake'), week: null }])).toMatchObject({ best: null });
     expect(answerText(weekAnswer([]))).toBe('');
     expect(answerText(null)).toBe('');
+  });
+});
+
+describe('the week\'s moon, in a sentence', () => {
+  const NJ = -18000;
+  const moons = (start, count = 7) => Array.from({ length: count }, (unused, index) => { const one = dayPlus(start, index); return { day: one, moon: moonOfDay(dayStart(one, NJ)) }; });
+
+  test('a phase in the week is named with its day, on the place\'s own calendar', () => {
+    // The new moon of 9 December 2026 is at 00:52 UT: still Tuesday the 8th in New Jersey.
+    expect(moonText(moons('2026-12-03'), '2026-12-03')).toBe('New moon on Tuesday.');
+    expect(moonText(moons('2026-12-08'), '2026-12-08')).toBe('New moon today.');
+    expect(moonText(moons('2026-12-07'), '2026-12-07')).toBe('New moon tomorrow.');
+  });
+
+  test('where salt water is being asked about, a new or a full moon says what it does to the tides, and a quarter does not', () => {
+    expect(moonText(moons('2026-12-03'), '2026-12-03', { salt: true })).toBe('New moon on Tuesday. Tides run biggest in the days around it.');
+    // The full moon of 24 December is at 01:28 UT: Wednesday the 23rd in New Jersey.
+    expect(moonText(moons('2026-12-18'), '2026-12-18', { salt: true })).toBe('Full moon on Wednesday. Tides run biggest in the days around it.');
+    // The first quarter of 17 December is at 05:42 UT: just after midnight on Thursday the 17th.
+    expect(moonText(moons('2026-12-11', 7), '2026-12-11', { salt: true })).toBe('First quarter on Thursday.');
+  });
+
+  test('a week with no phase in it says what the moon is all week', () => {
+    expect(moonText(moons('2026-12-10', 7), '2026-12-10', { salt: true })).toBe('Waxing crescent moon all week.');
+  });
+
+  test('two phases in one week are both named', () => {
+    // Last quarter on Tuesday the 1st (06:08 UT, 1:08 AM), new moon on Tuesday the 8th (7:52 PM): eight days hold both.
+    expect(moonText(moons('2026-12-01', 8), '2026-12-01')).toBe('Last quarter today and new moon on Tuesday.');
+  });
+
+  test('nothing to say with no days, or days with no moon worked out', () => {
+    expect(moonText([], '2026-12-03')).toBe('');
+    expect(moonText(null, '2026-12-03')).toBe('');
+    expect(moonText([{ day: '2026-12-03', moon: null }], '2026-12-03')).toBe('');
   });
 });

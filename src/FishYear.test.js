@@ -431,6 +431,29 @@ describe('spot caught', () => {
     expect(screen.getByRole('dialog', { name: "Me's catch photo" })).toBeInTheDocument();
   });
 
+  test('a catch logged with its weather wears that too, beside the spot or on its own, and it opens', async () => {
+    const weather = { id: 'w1', user_id: 'kev', day: '2026-01-11', hour: 9, tempF: 38.2, highF: 41, lowF: 30, windMph: 12, gustMph: 20, windDir: 315, cloudPct: 100, code: 3, rainIn: 0, pressureHpa: 1021.4, pressureChange: 1.6 };
+    const rows = board();
+    rows[2] = { ...rows[2], weather };                       // Kevin's Fluke: a spot and the weather
+    rows[3] = { ...rows[3], weather: { ...weather, id: 'w2', hour: null, tempF: null } }; // Kevin's Bass: the weather alone (the spot was kept private, or left off)
+    withSpots({ listFishYearCatches: jest.fn().mockResolvedValue(rows) });
+    renderFishYear();
+    await boardIsUp();
+    const weatherOn = (species) => cardOf(species).querySelector('.catch-weather');
+    expect(weatherOn('Fluke')).toHaveTextContent(/^38°F · Overcast$/);
+    expect(labelOn('Fluke')).toHaveTextContent(/^Spot caught$/);
+    // Both are inside the card's actions: anything outside its named areas lands in the photo column on a phone.
+    expect(cardOf('Fluke').querySelector('.catch-card-actions .catch-extras')).toContainElement(weatherOn('Fluke'));
+    expect(cardOf('Fluke').querySelector('.catch-card-actions .catch-extras')).toContainElement(labelOn('Fluke'));
+    expect(weatherOn('Bass')).toHaveTextContent(/^30 to 41°F · Overcast$/);
+    expect(labelOn('Bass')).toBeNull();
+    expect(weatherOn('Cod')).toBeNull();
+    await userEvent.click(weatherOn('Fluke'));
+    const dialog = screen.getByRole('dialog', { name: "Weather: Kevin's Fluke" });
+    expect([...dialog.querySelectorAll('.weather-facts > div')].map((row) => row.textContent)).toContain('Barometer30.16 inHg, rising');
+    expect(dialog).toHaveTextContent('Weather data by Open-Meteo.com');
+  });
+
   test('a catch logged from this page arrives with its spot on it', async () => {
     const auth = withSpots({
       listFishYearCatches: jest.fn().mockResolvedValue([]),
