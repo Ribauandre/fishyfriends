@@ -14,6 +14,7 @@ import SpeciesChecklist from './components/SpeciesChecklist';
 import LogCatchModal from './components/LogCatchModal';
 import { FISH_YEAR } from './constants';
 import { OUT_ARROW } from './utils/glyphs';
+import { placeForHomeWater } from './utils/homeWater';
 
 function licenseStatusBadgeClass(status) {
   if (status === 'expired') return 'status-badge status-badge-danger';
@@ -247,8 +248,17 @@ function YouPage() {
 }
 
 function AccountPage() {
-  const { profile, updateProfile, submitBugReport } = useAuth();
+  const { profile, updateProfile, submitBugReport, listFishingPlaces } = useAuth();
   const [form, setForm] = useState(profile);
+  // The club's fishing places, offered as the home water: one of them, and Home says how today looks there.
+  const [waters, setWaters] = useState([]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(listFishingPlaces ? listFishingPlaces() : []).then((places) => { if (active) setWaters(places || []); }).catch(() => {});
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const onTheList = Boolean(placeForHomeWater(form.home_water, waters));
   const [saved, setSaved] = useState(false);
   const [bugReport, setBugReport] = useState('');
   const [bugSubmitting, setBugSubmitting] = useState(false);
@@ -286,7 +296,10 @@ function AccountPage() {
     <form className="settings-card" onSubmit={saveProfile}>
       <div className="section-heading"><div><span className="eyebrow">PROFILE DETAILS</span><h2>How should we know you?</h2></div><span className="status-dot">● Saved privately</span></div>
       <label>Display name<input value={form.display_name || ''} maxLength={80} onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></label>
-      <label>Home water<input value={form.home_water || ''} maxLength={120} onChange={(e) => setForm({ ...form, home_water: e.target.value })} placeholder="Bay, river, lake, or coastline" /></label>
+      <label>Home water<input value={form.home_water || ''} maxLength={120} list={waters.length ? 'club-waters' : undefined} onChange={(e) => setForm({ ...form, home_water: e.target.value })} placeholder="Bay, river, lake, or coastline" />
+        {waters.length > 0 && <span className="field-hint">{onTheList ? 'One of the club\'s places: Home will say how today looks there.' : 'Pick one of the club\'s places and Home will say how today looks there. Anywhere else gets the weather right now.'}</span>}
+      </label>
+      {waters.length > 0 && <datalist id="club-waters">{waters.map((place) => <option key={place.id} value={place.name} />)}</datalist>}
       <label>Favorite species<SpeciesSelect required={false} value={form.favorite_species || ''} onChange={(favorite_species) => setForm({ ...form, favorite_species })} /></label>
       <label>About you<textarea rows="4" value={form.bio || ''} maxLength={2000} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="Brag a little, nobody's grading this" /></label>
       <div className="form-actions"><button className="button button-primary" type="submit">Save profile <span>→</span></button>{saved && <span className="saved-message">Profile updated</span>}</div>

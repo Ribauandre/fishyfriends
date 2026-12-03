@@ -129,7 +129,7 @@ It was written in December 2026 from the code and from walking the built site at
 - **The club's list:** "Add a gauge" → state, search → add; whoever added one, or the admin, can remove it.
 
 ### 24. Pick a day to fish this week
-- **Starts:** Water (Forecast is its first page): the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's "Right now" line, which opens this list.
+- **Starts:** Water (Forecast is its first page): the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's line about your home water: the weather right now, opening this list; or, when your home water is one of the club's places, today's verdict there ("Good all day: light wind and dry"), opening that place.
 - **Steps:** filter salt or fresh → tap a place → its best day, each day's wind, waves, rain and air, and for salt water the tides at a station near it (which one can be changed).
 - **The club's list:** "Add a place" → name, kind of water, a tap on the map or a town search; whoever added one, or the admin, can remove it.
 - **Two lists of waters:** a river can be on this list and on the gauges' list, added separately; a river's forecast page sends its reader to Gauges, the list and not that river.
@@ -138,7 +138,7 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 25. Set up your profile
 - **Starts:** the avatar → Profile. **Steps:** "Change photo" on the card; then Account → "How should we know you?": display name, home water, favorite species, about → Save.
-- **What it feeds:** your name and photo beside everything you post; home water, typed freely, is looked up for Home's "Right now" line. Home asks until there is a photo (its row opens the card) and a home water (its row opens Account).
+- **What it feeds:** your name and photo beside everything you post; home water, typed freely (the field offers the club's fishing places), feeds Home's line: one of the club's places gets its verdict for today, anywhere else the weather right now. Home asks until there is a photo (its row opens the card) and a home water (its row opens Account).
 
 ### 26. Carry your license
 - **Starts:** the avatar → Profile → "Fishing licenses", the first thing under the card → "Add a license": state, number, issued, expires, a photo or PDF.

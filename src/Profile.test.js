@@ -153,6 +153,25 @@ describe('two pages under the avatar', () => {
     await waitFor(() => expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ home_water: 'Barnegat Bay', avatar_url: expect.stringContaining('avatar.jpg?v=2') })));
   });
 
+  test('the home water field offers the club\'s fishing places, and says what picking one does', async () => {
+    const listFishingPlaces = jest.fn().mockResolvedValue([{ id: 'p1', name: 'Sandy Hook', kind: 'surf' }, { id: 'p2', name: 'Raritan Bay', kind: 'bay' }]);
+    useAuth.mockReturnValue(makeBaseAuth({ listFishingPlaces }));
+    renderProfile('account');
+    const field = screen.getByLabelText(/home water/i);
+    await waitFor(() => expect(field).toHaveAttribute('list', 'club-waters'));
+    expect([...document.querySelectorAll('#club-waters option')].map((option) => option.value)).toEqual(['Sandy Hook', 'Raritan Bay']);
+    expect(screen.getByText(/pick one of the club's places/i)).toBeInTheDocument();
+    // Still free text: any water can be typed. One of the club's is recognised however it is typed.
+    await userEvent.type(field, 'raritan bay');
+    expect(screen.getByText(/one of the club's places: home will say how today looks there/i)).toBeInTheDocument();
+  });
+
+  test('with no places on the club\'s list the field is as it was', () => {
+    renderProfile('account');
+    expect(screen.getByLabelText(/home water/i)).not.toHaveAttribute('list');
+    expect(document.getElementById('club-waters')).toBeNull();
+  });
+
   test('a new photo shows on the card as soon as it is saved', async () => {
     const uploadAvatar = jest.fn().mockResolvedValue({ error: null, avatarUrl: 'https://project.example.test/storage/v1/object/public/avatars/user-1/avatar.png?v=3' });
     useAuth.mockReturnValue(makeBaseAuth({ uploadAvatar }));
