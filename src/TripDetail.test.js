@@ -360,6 +360,88 @@ describe('Venmo', () => {
   });
 });
 
+describe('the links under the title', () => {
+  const house = { id: 'e1', paid_by: 'andre', paid_by_name: 'Andre', description: 'Beach house', amount_cents: 60000 };
+  const jump = (label) => within(screen.getByRole('navigation', { name: /on this page/i })).getByText(label).closest('a');
+
+  test('go to each part of the page, and already say what is waiting there', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({
+      listTripExpenses: jest.fn().mockResolvedValue([house]),
+      listTripItems: jest.fn().mockResolvedValue([
+        { id: 'i1', name: 'Cooler', created_by: 'andre', claimed_by: null, claimed_by_name: '' },
+        { id: 'i2', name: 'Boat', created_by: 'andre', claimed_by: 'andre', claimed_by_name: 'Andre' },
+      ]),
+      listTripCatches: jest.fn().mockResolvedValue([
+        { id: 'c1', trip_id: 'trip-1', user_id: 'andre', angler_name: 'Andre', species: 'Fluke', length_in: 19, caught_at: '2099-10-10' },
+        { id: 'c2', trip_id: 'trip-1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 24, caught_at: '2099-10-11' },
+      ]),
+    }));
+    renderDetail();
+    await screen.findByText('Beach house', { selector: 'strong' });
+
+    await waitFor(() => expect(jump('Packing')).toHaveTextContent('1 unclaimed'));
+    expect(jump('Money')).toHaveTextContent('You owe $300.00');
+    expect(jump('Money')).toHaveAttribute('href', '/trips/trip-1#expenses');
+    expect(jump('Catches')).toHaveTextContent('2 logged');
+    // Each lands on the section it names.
+    expect(document.getElementById('expenses')).toContainElement(screen.getByRole('heading', { name: 'Expenses' }));
+    expect(document.getElementById('packing')).toContainElement(screen.getByRole('heading', { name: /packing list/i }));
+    expect(document.getElementById('catches')).toContainElement(screen.getByRole('heading', { name: /trip catches/i }));
+  });
+
+  test('a link is scrolled to when tapped, and follows the page as it changes', async () => {
+    const setTripItemClaim = jest.fn().mockResolvedValue({ error: null, item: { id: 'i1', name: 'Cooler', created_by: 'andre', claimed_by: 'kevin', claimed_by_name: 'Kevin' } });
+    useAuth.mockReturnValue(makeBaseAuth({
+      setTripItemClaim,
+      listTripItems: jest.fn().mockResolvedValue([{ id: 'i1', name: 'Cooler', created_by: 'andre', claimed_by: null, claimed_by_name: '' }]),
+    }));
+    const scrolled = jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    renderDetail();
+    await waitFor(() => expect(jump('Packing')).toHaveTextContent('1 unclaimed'));
+    expect(jump('Money')).toHaveTextContent('Nothing spent yet');
+    expect(jump('Catches')).toHaveTextContent('None yet');
+
+    scrolled.mockClear();
+    await userEvent.click(jump('Packing'));
+    expect(scrolled.mock.instances.some((node) => node.id === 'packing')).toBe(true);
+
+    await userEvent.click(screen.getByRole('button', { name: /i'll bring it/i }));
+    await waitFor(() => expect(jump('Packing')).toHaveTextContent('All covered'));
+    scrolled.mockRestore();
+  });
+
+  test('someone owed, and someone square, are told so', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({ user: { id: 'andre' }, listTripExpenses: jest.fn().mockResolvedValue([house]) }));
+    const first = renderDetail();
+    await screen.findByText('Beach house', { selector: 'strong' });
+    expect(jump('Money')).toHaveTextContent("You're owed $300.00");
+    first.unmount();
+
+    useAuth.mockReturnValue(makeBaseAuth({
+      listTripExpenses: jest.fn().mockResolvedValue([house]),
+      listTripSettlements: jest.fn().mockResolvedValue([{ id: 's1', from_user: 'kevin', from_name: 'Kevin', to_user: 'andre', to_name: 'Andre', amount_cents: 30000, created_by: 'kevin' }]),
+    }));
+    renderDetail();
+    await screen.findByText('Beach house', { selector: 'strong' });
+    expect(jump('Money')).toHaveTextContent("You're square");
+  });
+
+  test('someone not on the trip has a short page and no links over it', async () => {
+    useAuth.mockReturnValue(makeBaseAuth({ user: { id: 'sam' } }));
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Montauk run' });
+    expect(screen.queryByRole('navigation', { name: /on this page/i })).not.toBeInTheDocument();
+  });
+
+  test('a link from elsewhere to one part of the trip opens on that part', async () => {
+    const scrolled = jest.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    render(<MemoryRouter initialEntries={['/trips/trip-1#expenses']}><Routes><Route path="/trips/:tripId" element={<TripDetail />} /></Routes></MemoryRouter>);
+    await screen.findByRole('heading', { name: 'Expenses' });
+    await waitFor(() => expect(scrolled.mock.instances.some((node) => node.id === 'expenses')).toBe(true));
+    scrolled.mockRestore();
+  });
+});
+
 describe('packing list', () => {
   test('only people on the trip see it', async () => {
     useAuth.mockReturnValue(makeBaseAuth({ user: { id: 'sam' } }));
@@ -432,6 +514,43 @@ describe('trip catches', () => {
     expect(await screen.findByText('Bluefish · 22"')).toBeInTheDocument();
   });
 
+  test('a fish just logged can be taken straight back, and is off the trip\'s list again', async () => {
+    const logTripCatch = jest.fn().mockResolvedValue({ error: null, tripCatch: { id: 'c1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 22, created_at: '2026-10-10T10:00:00Z' } });
+    const deleteTripCatch = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue(makeBaseAuth({
+      getTrip: jest.fn().mockResolvedValue(started), logTripCatch, deleteTripCatch,
+      personalBests: [], listTournaments: jest.fn().mockResolvedValue([]),
+      listTrips: jest.fn().mockResolvedValue([{ ...started, attendees: [andre, kevin] }]),
+    }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /log a fish/i }));
+    await userEvent.type(screen.getByRole('combobox'), 'Bluefish');
+    await userEvent.click(screen.getByRole('option', { name: 'Bluefish' }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(document.querySelectorAll('.trip-catch-grid li')).toHaveLength(1);
+
+    await userEvent.click(within(done).getByRole('button', { name: 'Undo' }));
+    await screen.findByRole('dialog', { name: /log a catch/i });
+    expect(deleteTripCatch).toHaveBeenCalledWith('c1');
+    expect(document.querySelector('.trip-catch-grid')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /montauk run/i })).toBeChecked();
+  });
+
+  test('the organiser taking down someone else\'s catch takes down only that one: nothing else of theirs is looked for', async () => {
+    const listFishPlaces = jest.fn().mockResolvedValue([{ kind: 'personalBest', id: 'pb-1', label: 'Personal bests' }]);
+    const deleteTripCatch = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue(makeBaseAuth({
+      user: { id: 'andre' }, getTrip: jest.fn().mockResolvedValue(started), deleteTripCatch, listFishPlaces, removeFishPlace: jest.fn(),
+      listTripCatches: jest.fn().mockResolvedValue([{ id: 'c1', trip_id: 'trip-1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 24, caught_at: '2026-10-11', fish_id: 'fish-1' }]),
+    }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /delete kevin's bluefish/i }));
+    await waitFor(() => expect(deleteTripCatch).toHaveBeenCalledWith('c1'));
+    expect(listFishPlaces).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /delete this catch/i })).toBeNull();
+  });
+
   test('someone not on the trip sees the recap but cannot log', async () => {
     useAuth.mockReturnValue(makeBaseAuth({
       user: { id: 'sam' },
@@ -500,7 +619,7 @@ describe('Zelle and Apple Cash', () => {
     }));
     renderDetail();
     const nudge = await screen.findByText(/so people can pay you back/i);
-    expect(within(nudge).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile#getting-paid');
+    expect(within(nudge).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile/account#getting-paid');
   });
 
   test('only offers what the person owed has set up, and nothing to the person owed', async () => {

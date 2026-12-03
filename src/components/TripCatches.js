@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import FishIllustration from './FishIllustration';
 import Photo from './Photo';
 import LogCatchModal from './LogCatchModal';
+import { useFishRemoval } from './FishRemoval';
 import SpotCaught from './SpotCaught';
 import CatchWeather from './CatchWeather';
 import speciesIcon from '../utils/speciesOptions';
@@ -15,7 +16,7 @@ import { applySpotChange } from '../utils/catchSpots';
 // summary of two or three fish is those fish again: they wait until there are this many.
 const RECAP_FROM = 4;
 
-export default function TripCatches({ trip, canLog, isCreator }) {
+export default function TripCatches({ trip, canLog, isCreator, onTally }) {
   const { user, listTripCatches, deleteTripCatch } = useAuth();
   const [catches, setCatches] = useState(null);
   const [logging, setLogging] = useState(false);
@@ -27,15 +28,27 @@ export default function TripCatches({ trip, canLog, isCreator }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trip.id]);
 
-  async function handleDelete(id) {
-    const result = await deleteTripCatch(id);
-    if (!result.error) setCatches((previous) => previous.filter((c) => c.id !== id));
+  // Your own catch that also counts somewhere else (Fish Year, a personal best, a tournament)
+  // asks about those first. The organiser taking down somebody else's catch takes down only this one.
+  const removal = useFishRemoval();
+  function handleDelete(id) {
+    return removal.remove({
+      row: catches.find((c) => c.id === id), here: { kind: 'trip', label: trip.name },
+      removeHere: async () => {
+        const result = await deleteTripCatch(id);
+        if (!result.error) setCatches((previous) => previous.filter((c) => c.id !== id));
+        return result;
+      },
+    });
   }
+
+  const count = catches ? catches.length : null;
+  useEffect(() => { if (count !== null) onTally?.(count); }, [count, onTally]);
 
   const started = localToday() >= trip.starts_on;
   const recap = catchRecap(catches || []);
 
-  return <section className="table-card trip-catches">
+  return <section className="table-card trip-catches" id="catches">
     <div className="section-heading">
       <div><span className="eyebrow">THE RECAP</span><h2>Trip catches</h2></div>
       {canLog && started && <button className="button button-primary" type="button" onClick={() => setLogging(true)}>Log a fish <span>＋</span></button>}
@@ -71,6 +84,10 @@ export default function TripCatches({ trip, canLog, isCreator }) {
     {logging && <LogCatchModal preset={{ tripId: trip.id, date: dateWithin(localToday(), trip.starts_on, trip.ends_on) }} onClose={() => setLogging(false)} onLogged={(results) => {
       const logged = results.find((entry) => entry.key === `trip:${trip.id}`);
       if (logged) setCatches((previous) => [...(previous || []), logged.result.tripCatch]);
+    }} onUndone={(results) => {
+      const undone = results.find((entry) => entry.key === `trip:${trip.id}`);
+      if (undone) setCatches((previous) => (previous || []).filter((c) => c.id !== undone.result.tripCatch?.id));
     }} />}
+    {removal.dialog}
   </section>;
 }

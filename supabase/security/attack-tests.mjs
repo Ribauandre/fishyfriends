@@ -76,6 +76,8 @@ const SEED = `
     ('${ADMIN}', 'Owner', 'owner-v'), ('${KEV}', 'Kev', 'kev-v'), ('${MIA}', 'Mia', ''), ('${GONE}', 'Gone', '')
   on conflict (id) do nothing;
   delete from public.profiles where id = '${NEWBIE}';
+  delete from public.notifications where type = 'signup';
+  delete from auth.users where id in ('66666666-6666-6666-6666-666666666666', '77777777-7777-7777-7777-777777777777');
 
   insert into public.club_members (user_id, status, is_admin) values
     ('${ADMIN}', 'approved', true), ('${KEV}', 'approved', false), ('${MIA}', 'approved', false), ('${GONE}', 'declined', false)
@@ -182,6 +184,27 @@ add('anon', 'makes the license bucket public', `update storage.buckets set publi
 add(NEWBIE, 'is told they are waiting', `select public.my_membership() ->> 'status' as status`, { value: 'pending' });
 for (const table of APP_TABLES) add(NEWBIE, `sees nothing in ${table}`, select(table), rows(0));
 add(NEWBIE, 'creates their own profile', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie') returning id`, rows(1), { keep: true });
+// --- Somebody waiting reaches the admin's bell (0055) -------------------------------------------
+// Written by the database when the profile above was made: the person waiting is no member, so
+// they could not have written it, and they are never told who the admin is.
+const UNCONFIRMED = '66666666-6666-6666-6666-666666666666';
+const INVITED = '77777777-7777-7777-7777-777777777777';
+const waitingFor = (who) => `select count(*) as n from public.notifications where type = 'signup' and target_id = '${who}'`;
+add('postgres', 'the admin\'s bell says somebody is waiting, once, under the name on their profile', `select count(*)::text || ' ' || min(actor_name) || ' ' || min(target_type) from public.notifications where type = 'signup' and recipient_id = '${ADMIN}' and target_id = '${NEWBIE}' and actor_id = '${NEWBIE}'`, { value: '1 Newbie club_member' });
+add('postgres', 'and nobody else\'s bell does', `${waitingFor(NEWBIE)} and recipient_id <> '${ADMIN}'`, { value: '0' });
+add(ADMIN, 'the admin reads it', `select * from public.notifications where type = 'signup'`, rows(1));
+add(NEWBIE, 'the person waiting cannot read it, or learn who it went to', `select * from public.notifications`, rows(0));
+add(KEV, 'nor can another member', `select * from public.notifications where type = 'signup'`, rows(0));
+add(NEWBIE, 'saving the profile again does not ring the bell again', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie again') on conflict (id) do update set display_name = excluded.display_name; reset role; ${waitingFor(NEWBIE)}`, { value: '1' });
+add(NEWBIE, 'the person waiting cannot write one themselves', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${NEWBIE}', 'signup', 'club_member', '${NEWBIE}')`, DENIED);
+add(KEV, 'a member cannot put one on the admin\'s bell under their own name', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${KEV}', 'signup', 'club_member', '${KEV}')`, DENIED);
+add(KEV, 'but still sends the kinds a member sends', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${KEV}', 'like', 'personal_best', '${PB1}')`, rows(1));
+add(ADMIN, 'letting them in takes it off the bell', `select public.set_club_membership('${NEWBIE}', 'approved'); ${waitingFor(NEWBIE)}`, { value: '0' });
+add(ADMIN, 'so does turning them down', `select public.set_club_membership('${NEWBIE}', 'declined'); ${waitingFor(NEWBIE)}`, { value: '0' });
+add('postgres', 'an account that hasn\'t confirmed its email is not announced, as it is not on the admin\'s list', `insert into auth.users (id, email, email_confirmed_at) values ('${UNCONFIRMED}', 'unconfirmed@example.test', null); insert into public.profiles (id, display_name) values ('${UNCONFIRMED}', 'Unconfirmed'); ${waitingFor(UNCONFIRMED)}`, { value: '0' });
+add('postgres', 'nor is someone already let in whose profile is only now made', `insert into auth.users (id, email) values ('${INVITED}', 'invited@example.test'); insert into public.club_members (user_id, status) values ('${INVITED}', 'approved'); insert into public.profiles (id, display_name) values ('${INVITED}', 'Invited'); ${waitingFor(INVITED)}`, { value: '0' });
+add('postgres', 'a name longer than a notification holds does not stop the profile being made', `insert into auth.users (id, email) values ('${INVITED}', 'invited@example.test'); insert into public.profiles (id, display_name) values ('${INVITED}', repeat('x', 80)); select count(*) as n from public.profiles where id = '${INVITED}'`, { value: '1' });
+add('postgres', 'neither trigger function can be called by a signed-in account or a visitor', `select count(*) as n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tell_admins_someone_is_waiting', 'clear_waiting_notifications') and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))`, { value: '0' });
 add(NEWBIE, 'sees only their own profile', select('profiles'), rows(1));
 add(NEWBIE, 'saves their own profile the way the app does (upsert)', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie') on conflict (id) do update set display_name = excluded.display_name`, rows(1));
 add(NEWBIE, 'edits their own profile', `update public.profiles set bio = 'hi' where id = '${NEWBIE}' returning id`, rows(1));
@@ -290,6 +313,31 @@ add(KEV, 'cannot add more places in a day than one account may', `insert into pu
 add('postgres', 'a member-added place follows the club\'s own in the list', `select 1 from public.fishing_places where name = 'Manasquan Inlet' and position > (select max(position) from public.fishing_places where added_by is null)`, rows(1));
 add('postgres', 'running the migration\'s starting list again brings nothing back', `delete from public.fishing_places where name = 'Sandy Hook'; insert into public.fishing_places (name, kind, lat, lng, position) select 'Sandy Hook', 'surf', 40.450, -73.985, 1 where not exists (select 1 from public.fishing_places); select 1 from public.fishing_places where name = 'Sandy Hook'`, rows(0));
 
+// --- A river place and its gauge (0054) -----------------------------------------------------
+// A river on the forecast list can name the gauge on it. That is the one thing about a place
+// that can be changed after it is added, by the people who could remove it, and it can only
+// name a gauge the club keeps.
+const river = (who, name, gauge, { kind = 'river' } = {}) => `insert into public.fishing_places (name, kind, lat, lng, added_by, added_by_name, gauge_site_no) values ('${name}', '${kind}', 40.9, -74.9, '${who}', 'Somebody Else', ${gauge ? `'${gauge}'` : 'null'})`;
+const pair = (name, gauge) => `update public.fishing_places set gauge_site_no = ${gauge ? `'${gauge}'` : 'null'} where name = '${name}' returning coalesce(gauge_site_no, 'none')`;
+add('postgres', 'the two rivers the forecast list started with are paired with the gauges of the same name', `select count(*) as n from public.fishing_places p join public.river_gauges g on g.site_no = p.gauge_site_no where p.added_by is null and p.kind = 'river' and lower(p.name) = lower(g.river)`, { value: '2' });
+add('postgres', 'and nothing that isn\'t a river has one', `select count(*) as n from public.fishing_places where gauge_site_no is not null and kind <> 'river'`, { value: '0' });
+add('postgres', 'the pairing is the one thing about a place a member can change', `select column_name from information_schema.role_column_grants where table_schema = 'public' and table_name = 'fishing_places' and privilege_type = 'UPDATE' and grantee in ('authenticated', 'anon', 'PUBLIC') and column_name <> 'gauge_site_no'`, rows(0));
+add(KEV, 'adds a river with its gauge', `${river(KEV, 'Paulins Kill', '01443500')} returning gauge_site_no`, { value: '01443500' }, { keep: true });
+add(KEV, 'cannot pair a river with a gauge the club doesn\'t keep', river(KEV, 'Flat Brook', '09999999'), { error: '23503' });
+add(KEV, 'cannot hang a gauge on a beach', river(KEV, 'Spring Lake', '01443500', { kind: 'surf' }), { error: '23514' });
+add(NEWBIE, 'someone waiting cannot add a river, gauge or no gauge', river(NEWBIE, 'Flat Brook', '01443500'), DENIED);
+add(KEV, 'changes which gauge his river is paired with', pair('Paulins Kill', '01380450'), { value: '01380450' });
+add(KEV, 'and takes the pairing off', pair('Paulins Kill', null), { value: 'none' });
+add(KEV, 'cannot pair it with a gauge the club doesn\'t keep', pair('Paulins Kill', '09999999'), { error: '23503' });
+add(MIA, 'cannot change the pairing of the river Kev added', pair('Paulins Kill', null), rows(0));
+add(KEV, 'cannot change the pairing of a river the club started with', pair('Musconetcong River', null), rows(0));
+add(ADMIN, 'the admin can pair any river', pair('Musconetcong River', '01380450'), { value: '01380450' });
+add(NEWBIE, 'someone waiting cannot', pair('Paulins Kill', null), rows(0));
+add(GONE, 'nor someone removed from the club', pair('Paulins Kill', null), rows(0));
+add(KEV, 'still cannot rename his river while he is at it', `update public.fishing_places set gauge_site_no = null, name = 'Mine' where name = 'Paulins Kill'`, DENIED);
+add(KEV, 'cannot make his paired river a lake by adding it again as one', river(KEV, 'Paulins Kill', '01443500', { kind: 'lake' }), { error: '23514' });
+add(ADMIN, 'a gauge taken off the club\'s list takes the pairing with it, and leaves the river on its list', `delete from public.river_gauges where site_no = '01443500'; select coalesce(gauge_site_no, 'none') from public.fishing_places where name = 'Paulins Kill'`, { value: 'none' });
+
 // --- Spot caught (0050): where a catch was landed, read off its photo. Shared with the club
 // unless its poster keeps it private; then it is theirs alone, the admin not excepted ----------
 // (asNobody and backAs are below, with the limits: a case that needs something set up first
@@ -391,6 +439,33 @@ add(KEV, 'takes it off his own', `delete from public.catch_weather where id = '$
 add(KEV, 'deleting a catch takes its weather with it', `delete from public.fish_year_catches where id = '${FY_KEV}'; ${nobody(`select count(*) as n from public.catch_weather where id = '${WEATHER_KEV}'`)}`, { value: '0' });
 add(KEV, 'cannot add more weather records in a day than one account may', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1001) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, { error: 'P0001', says: /more weather records than one account can add in a day \(the limit is 1,000\)/ });
 add(KEV, 'can add right up to that many', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1000) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, rows(1000));
+
+// --- One fish, the places it counts (0053) ------------------------------------------------------
+// fish_id ties the rows one press of "Make it official" wrote, so that deleting the fish from one
+// board can offer the others. It is the browser's word, like the species: it must never give one
+// account a hold on another's rows, whatever id is written where.
+const FISH = 'f0000000-0000-4000-8000-000000000001';
+add('postgres', 'each of the four catch tables has a fish_id, and it may be empty', `select count(*) as n from information_schema.columns where table_schema = 'public' and column_name = 'fish_id' and data_type = 'uuid' and is_nullable = 'YES' and table_name in ('fish_year_catches', 'personal_bests', 'tournament_entries', 'trip_catches')`, { value: '4' });
+add('postgres', 'and nobody signed out is granted it', `select count(*) as n from information_schema.role_column_grants where table_schema = 'public' and column_name = 'fish_id' and grantee in ('anon', 'PUBLIC')`, { value: '0' });
+add(KEV, 'logs one fish to the board, his bests, a tournament and a trip under one id, and finds all four again', `
+  insert into public.fish_year_catches (user_id, angler_name, year, month, species, fish_id) values ('${KEV}', 'Kev', 2026, 'July', 'Cod', '${FISH}');
+  insert into public.personal_bests (user_id, species, fish_id) values ('${KEV}', 'Cod', '${FISH}');
+  insert into public.tournament_entries (tournament_id, user_id, species, size, fish_id) values ('${TOURNAMENT}', '${KEV}', 'Cod', 30, '${FISH}');
+  insert into public.trip_catches (trip_id, user_id, species, fish_id) values ('${TRIP_CREW}', '${KEV}', 'Cod', '${FISH}');
+  select (select count(*) from public.fish_year_catches where fish_id = '${FISH}' and user_id = '${KEV}') + (select count(*) from public.personal_bests where fish_id = '${FISH}' and user_id = '${KEV}')
+       + (select count(*) from public.tournament_entries where fish_id = '${FISH}' and user_id = '${KEV}') + (select count(*) from public.trip_catches where fish_id = '${FISH}' and user_id = '${KEV}') as n`, { value: '4' });
+add(KEV, 'a catch logged with no fish_id is still a catch', `insert into public.fish_year_catches (user_id, angler_name, year, month, species) values ('${KEV}', 'Kev', 2026, 'July', 'Cod') returning fish_id`, { value: 'null' });
+add(KEV, 'writing Mia\'s fish\'s id on his own catch gives him no hold on hers: deleting "that fish" deletes only his', `${nobody(`update public.fish_year_catches set fish_id = '${FISH}' where id = '${FY_MIA}'`)} ${becoming(KEV)}
+  insert into public.fish_year_catches (user_id, angler_name, year, month, species, fish_id) values ('${KEV}', 'Kev', 2026, 'July', 'Cod', '${FISH}');
+  delete from public.fish_year_catches where fish_id = '${FISH}';
+  ${nobody(`select (select count(*) from public.fish_year_catches where id = '${FY_MIA}')::text || ' ' || (select count(*) from public.fish_year_catches where fish_id = '${FISH}')::text as n`)}`, { value: '1 1' });
+add(KEV, 'nor on her personal best, which is the one of the four a member can edit', `${nobody(`insert into public.personal_bests (user_id, species, size_label, fish_id) values ('${MIA}', 'Bluefish', '30 in', '${FISH}')`)} ${becoming(KEV)}
+  update public.personal_bests set size_label = '1 in' where fish_id = '${FISH}';
+  delete from public.personal_bests where fish_id = '${FISH}';
+  ${nobody(`select size_label from public.personal_bests where user_id = '${MIA}' and fish_id = '${FISH}'`)}`, { value: '30 in' });
+add(MIA, 'cannot tie Kev\'s best to a fish of hers', `update public.personal_bests set fish_id = '${FISH}' where id = '${PB1}'`, rows(0));
+add(MIA, 'cannot tie Kev\'s catch on the board to one either (nothing on the board is edited)', `update public.fish_year_catches set fish_id = '${FISH}' where id = '${FY_KEV}'`, DENIED);
+add(NEWBIE, 'someone waiting cannot look a fish up by its id', `select count(*) as n from public.fish_year_catches where fish_id is not null or fish_id is null`, { value: '0' });
 
 // --- Backups (0046): the key the nightly copies are sealed to, and the note of each copy ------
 // Neither table is in the API; the admin goes through two functions, and nobody else gets in.

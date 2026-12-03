@@ -34,7 +34,7 @@ function renderBell(overrides) {
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname}{location.search}</div>;
+  return <div data-testid="location">{location.pathname}{location.search}{location.hash}</div>;
 }
 
 afterEach(() => { jest.useRealTimers(); });
@@ -146,8 +146,27 @@ test('trip notifications read naturally and open the trip', async () => {
   expect(screen.getByText('Sam is in for your trip')).toBeInTheDocument();
   expect(screen.getByText('Kevin added a trip expense')).toBeInTheDocument();
 
+  // An expense opens the trip at its expenses, which are well down the page; someone joining, at the top.
   await userEvent.click(screen.getByText('Kevin added a trip expense'));
-  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/trips/trip-1'));
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/trips/trip-1#expenses'));
+  await userEvent.click(screen.getByRole('button', { name: /notifications/i }));
+  await userEvent.click(await screen.findByText('Sam is in for your trip'));
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/trips/trip-1'));
+});
+
+// The admin's: the database writes it when somebody new reaches the waiting room (migration 0055).
+test('somebody waiting to join reads naturally and opens the admin page, where the door is', async () => {
+  renderBell({
+    listNotifications: jest.fn().mockResolvedValue([
+      { id: 'n-11', type: 'signup', target_type: 'club_member', target_id: 'account-9', actor_name: 'Sam', preview: '', read: false, created_at: '2026-12-03' },
+    ]),
+  });
+  await userEvent.click(await screen.findByRole('button', { name: /notifications, 1 unread/i }));
+  const row = screen.getByText('Sam is waiting to join');
+  // No quoted preview under it: there is nothing to quote.
+  expect(row.closest('button').querySelector('em')).toBeNull();
+  await userEvent.click(row);
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/admin'));
 });
 
 test('a waypoint map invite reads naturally and opens Waypoints, where the invite is', async () => {

@@ -1,4 +1,4 @@
-// The kinds of water a fishing place can be (Plan > Forecast; migration 0051 holds the same
+// The kinds of water a fishing place can be (Water > Forecast; migration 0051 holds the same
 // five in a check constraint). Kept apart from utils/fishingWeek.js, which is everything the
 // forecast page works out, because the provider needs only this list to check a new place —
 // and the provider is in the app's first bundle, where the rest of that file has no business.

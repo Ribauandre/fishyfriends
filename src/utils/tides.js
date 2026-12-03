@@ -1,4 +1,4 @@
-// The tides at a salt-water place on the forecast page (Plan > Forecast): each day's highs
+// The tides at a salt-water place on the forecast page (Water > Forecast): each day's highs
 // and lows, from the U.S. tide tables. They are NOAA's predictions (the Center for
 // Operational Oceanographic Products and Services), read in the browser when a place's page
 // is opened — no key, nothing stored, and like the forecast not the club's data: the request

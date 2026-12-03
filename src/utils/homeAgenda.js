@@ -27,7 +27,7 @@ export function homeAgenda({ today, userId, profile = {}, fishYear, myFishYearCa
 
   // The password that just signed them in is in breach dumps: ahead of everything else.
   if (passwordWarning) {
-    items.push({ key: 'password', title: 'Change your password', detail: 'The one you signed in with has turned up in data breaches, so it\'s on the lists people try first.', to: '/profile#password' });
+    items.push({ key: 'password', title: 'Change your password', detail: 'The one you signed in with has turned up in data breaches, so it\'s on the lists people try first.', to: '/profile/account#password' });
   }
 
   // Admin only (the count is 0 for everyone else): a sign-up sees nothing until it's approved.
@@ -83,8 +83,12 @@ export function homeAgenda({ today, userId, profile = {}, fishYear, myFishYearCa
     items.push({ key: `tournament-${tournament.id}`, title: `${tournament.name} ends ${inDays(ends)}`, detail: entered ? 'You\'re on the board. Beat your own entry.' : 'You haven\'t entered yet.', to: `/tournaments/${tournament.id}` });
   }
 
-  if (!profile.avatar_url || !profile.home_water) {
-    items.push({ key: 'profile', title: 'Finish your profile', detail: 'Add a photo and your home water so the crew knows who they\'re up against.', to: '/profile' });
+  // The photo is on the card and the home water with the account's details: one row, pointing
+  // at whichever is missing (the photo first, when both are).
+  if (!profile.avatar_url) {
+    items.push({ key: 'profile', title: 'Finish your profile', detail: profile.home_water ? 'Add a photo so the crew knows who they\'re up against.' : 'Add a photo and your home water so the crew knows who they\'re up against.', to: '/profile' });
+  } else if (!profile.home_water) {
+    items.push({ key: 'profile', title: 'Finish your profile', detail: 'Add your home water, and Home will say what it is doing there.', to: '/profile/account' });
   }
 
   return items;

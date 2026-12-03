@@ -38,12 +38,12 @@ Everything but the sign-in page is for approved members. The nav has five sectio
 | Section | Pages |
 | --- | --- |
 | **Home** (`/home`) | What is on your plate: this month's Fish Year fish, invitations, upcoming trips, running tournaments. Then the crew's recent catches, live. In December and January, the way into your Year of Fish (`/year-of-fish`). |
-| **Compete** | **Fish Year** (`/fish-year`): a fish a month, the crew's board month by month. **Tournaments** (`/tournaments`): anyone can start one; a leaderboard each. |
-| **Crew** (`/anglers`) | The roster, with each angler's personal bests. |
-| **Plan** | **Trips** (`/trips`): who is coming, costs and who owes whom, a packing list, the trip's catches. **Waypoints** (`/waypoints`): maps of spots, seen only by their owner and the anglers invited to them. **Gauges** (`/gauges`): how the club's trout rivers are running, from USGS. **Forecast** (`/forecast`): which day to fish this week at each of the club's waters, with tides and the moon. |
+| **Compete** | **Fish Year** (`/fish-year`): a fish a month, the crew's board from this month back. **Tournaments** (`/tournaments`): anyone can start one; a leaderboard each. **Crew** (`/anglers`): the roster, with each angler's personal bests. |
+| **Plan** | **Trips** (`/trips`): who is coming, costs and who owes whom, a packing list, the trip's catches. **Waypoints** (`/waypoints`): maps of spots, seen only by their owner and the anglers invited to them. |
+| **Water** | **Forecast** (`/forecast`): which day to fish this week at each of the club's waters, with tides and the moon. **Gauges** (`/gauges`): how the club's trout rivers are running, from USGS. |
 | **Game** (`/fishing-game`) | Cast & Catch, a fishing game with its own dock, shops and records. |
 
-Your avatar opens **Profile** (`/profile`): your personal bests, the Fish Bingo species checklist, your details, how to pay you back, licenses, passkeys, and bug reports. The header's **Log a catch** button is the one form for logging a fish, wherever it counts. The club's admin also has `/admin`: sign-ups waiting, photo privacy, live channels, backups and bug reports.
+Your avatar opens **Profile**, which is two pages: **You** (`/profile`), with your card, your fishing licenses, your personal bests and the Fish Bingo species checklist; and **Account** (`/profile/account`), with your details, how to pay you back, passkeys, the password and bug reports. The header's **Log a catch** button is the one form for logging a fish, wherever it counts. The club's admin also has `/admin`: sign-ups waiting, photo privacy, live channels, backups and bug reports.
 
 ## How it is built
 

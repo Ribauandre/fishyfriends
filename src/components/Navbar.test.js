@@ -28,7 +28,7 @@ const mainNav = () => within(screen.getByRole('navigation', { name: 'Main' }));
 
 test('shows five section tabs, with the profile and bell beside them', () => {
   renderAt('/home');
-  expect(mainNav().getAllByRole('link').map((link) => link.textContent.replace(/^\d+\s*/, ''))).toEqual(['Home', 'Compete', 'Crew', 'Plan', 'Game']);
+  expect(mainNav().getAllByRole('link').map((link) => link.textContent.replace(/^\d+\s*/, ''))).toEqual(['Home', 'Compete', 'Plan', 'Water', 'Game']);
   expect(screen.getByRole('link', { name: /your profile/i })).toHaveAttribute('href', '/profile');
   expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
 });
@@ -54,11 +54,39 @@ test('a section with two pages shows sub-tabs on those pages, and its tab rememb
 });
 
 test('no sub-tabs on a single-page section or a detail page', () => {
-  const { unmount } = renderAt('/anglers');
+  const { unmount } = renderAt('/home');
   expect(screen.getAllByRole('navigation')).toHaveLength(1);
   unmount();
   renderAt('/trips/abc');
   expect(screen.getAllByRole('navigation')).toHaveLength(1);
+});
+
+test('the crew is a page of Compete, and the forecast and gauges are Water', async () => {
+  renderAt('/anglers');
+  expect(mainNav().getByRole('link', { name: /compete/i })).toHaveAttribute('aria-current', 'page');
+  expect(within(screen.getByRole('navigation', { name: 'Compete' })).getAllByRole('link').map((link) => link.textContent)).toEqual(['Fish Year', 'Tournaments', 'Crew']);
+  expect(within(screen.getByRole('navigation', { name: 'Compete' })).getByRole('link', { name: 'Crew' })).toHaveClass('active');
+
+  await userEvent.click(mainNav().getByRole('link', { name: /water/i }));
+  expect(screen.getByTestId('where')).toHaveTextContent('/forecast');
+  const water = within(screen.getByRole('navigation', { name: 'Water' }));
+  expect(water.getAllByRole('link').map((link) => link.textContent)).toEqual(['Forecast', 'Gauges']);
+  await userEvent.click(water.getByRole('link', { name: 'Gauges' }));
+  expect(screen.getByTestId('where')).toHaveTextContent('/gauges');
+  expect(mainNav().getByRole('link', { name: /water/i })).toHaveAttribute('aria-current', 'page');
+});
+
+test('Profile has two pages, You and Account, with sub-tabs of the same kind', async () => {
+  renderAt('/profile');
+  const tabs = within(screen.getByRole('navigation', { name: 'Profile' }));
+  expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual(['You', 'Account']);
+  expect(tabs.getByRole('link', { name: 'You' })).toHaveClass('active');
+  await userEvent.click(tabs.getByRole('link', { name: 'Account' }));
+  expect(screen.getByTestId('where')).toHaveTextContent('/profile/account');
+  expect(tabs.getByRole('link', { name: 'Account' })).toHaveClass('active');
+  expect(tabs.getByRole('link', { name: 'You' })).not.toHaveClass('active');
+  // No tab of the nav is lit: Profile is behind the avatar.
+  expect(mainNav().getAllByRole('link').filter((link) => link.getAttribute('aria-current'))).toHaveLength(0);
 });
 
 test('the top bar steps aside on the game, leaving the tabs', () => {

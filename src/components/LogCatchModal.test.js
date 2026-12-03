@@ -72,6 +72,146 @@ test('one fish, logged once, lands everywhere it was ticked', async () => {
   expect(onLogged.mock.calls[0][0].map((entry) => entry.key)).toEqual(['fishYear', 'personalBest', 'tournament:t1', 'trip:trip-1']);
 });
 
+// One press of "Make it official" is one fish: every row it writes carries the same id, so the
+// fish can be found again in all of them (and taken off all of them at once).
+describe('one fish, one id', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const tickEverything = async () => {
+    await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.type(screen.getByLabelText(/length/i), '22');
+  };
+
+  test('every place gets the same id, and a second fish gets another', async () => {
+    const auth = makeAuth();
+    useAuth.mockReturnValue(auth);
+    const first = render(<MemoryRouter><LogCatchModal onClose={jest.fn()} /></MemoryRouter>);
+    await tickEverything();
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    const id = auth.logFishYearCatch.mock.calls[0][0].fishId;
+    expect(id).toMatch(UUID);
+    expect(auth.uploadPersonalBest.mock.calls[0][0].fishId).toBe(id);
+    expect(auth.submitTournamentEntry.mock.calls[0][0].fishId).toBe(id);
+    expect(auth.logTripCatch.mock.calls[0][0].fishId).toBe(id);
+    first.unmount();
+
+    renderModal();
+    await fillCatch({ date: '2026-07-12' });
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch.mock.calls[1][0].fishId).toMatch(UUID);
+    expect(auth.logFishYearCatch.mock.calls[1][0].fishId).not.toBe(id);
+  });
+
+  test('a retry of the place that failed is still the same fish', async () => {
+    const logTripCatch = jest.fn().mockResolvedValueOnce({ error: new Error('The trip is over.') }).mockResolvedValue({ error: null, tripCatch: { id: 'c-1' } });
+    const auth = makeAuth({ logTripCatch });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await fillCatch();
+    await userEvent.click(await screen.findByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await screen.findByText(/the trip is over/i);
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(logTripCatch.mock.calls[1][0].fishId).toBe(auth.logFishYearCatch.mock.calls[0][0].fishId);
+  });
+});
+
+// The fish is on four boards the moment the button is pressed, and the wrong species or the
+// wrong photo is seen a second later. Undo takes back what that press wrote.
+describe('undo, on the screen that says where it went', () => {
+  const deleters = () => ({
+    deleteFishYearCatch: jest.fn().mockResolvedValue({ error: null }), deletePersonalBest: jest.fn().mockResolvedValue({ error: null }),
+    deleteTournamentEntry: jest.fn().mockResolvedValue({ error: null }), deleteTripCatch: jest.fn().mockResolvedValue({ error: null }),
+  });
+  const logEverywhere = async () => {
+    await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /fluke derby/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.type(screen.getByLabelText(/length/i), '22');
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    return screen.findByRole('dialog', { name: /catch logged/i });
+  };
+
+  test('takes the fish off every place it went, tells the page, and comes back to the form as it was', async () => {
+    const auth = makeAuth(deleters());
+    useAuth.mockReturnValue(auth);
+    const onUndone = jest.fn();
+    renderModal({ onUndone });
+    const done = await logEverywhere();
+    await userEvent.click(within(done).getByRole('button', { name: 'Undo' }));
+
+    const form = await screen.findByRole('dialog', { name: /log a catch/i });
+    expect(auth.deleteFishYearCatch).toHaveBeenCalledWith('fy-1');
+    expect(auth.deletePersonalBest).toHaveBeenCalledWith('pb-1');
+    expect(auth.deleteTournamentEntry).toHaveBeenCalledWith('e-1');
+    expect(auth.deleteTripCatch).toHaveBeenCalledWith('c-1');
+    expect(onUndone.mock.calls[0][0].map((entry) => entry.key)).toEqual(['fishYear', 'personalBest', 'tournament:t1', 'trip:trip-1']);
+    // Nothing is retyped: the species, the size and every tick are where they were.
+    expect(within(form).getByRole('status')).toHaveTextContent(/taken back from fish year 2026, personal best, fluke derby, montauk run/i);
+    expect(screen.getByRole('combobox')).toHaveValue('Carp');
+    expect(screen.getByLabelText(/length/i)).toHaveValue(22);
+    for (const name of [/fish year 2026/i, /personal best/i, /fluke derby/i, /montauk run/i]) expect(screen.getByRole('checkbox', { name })).toBeChecked();
+    expect(screen.queryByText(/already logged/i)).toBeNull();
+
+    // Put right and made official again, it is a new fish with a new id.
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledTimes(2);
+    expect(auth.logFishYearCatch.mock.calls[1][0].fishId).not.toBe(auth.logFishYearCatch.mock.calls[0][0].fishId);
+  });
+
+  test('a personal best that replaced an older one can\'t be brought back, so it stays and the form says so', async () => {
+    const auth = makeAuth({ ...deleters(), personalBests: [{ id: 'pb-1', species: 'Carp', size_label: '18 in' }], uploadPersonalBest: jest.fn().mockResolvedValue({ error: null, bestEntry: { id: 'pb-1' }, replaced: true }) });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await fillCatch();
+    await userEvent.click(screen.getByRole('checkbox', { name: /personal best/i }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: /catch logged/i })).getByRole('button', { name: 'Undo' }));
+
+    const note = await screen.findByRole('status');
+    expect(auth.deleteFishYearCatch).toHaveBeenCalledWith('fy-1');
+    expect(auth.deletePersonalBest).not.toHaveBeenCalled();
+    expect(note).toHaveTextContent(/taken back from fish year 2026\./i);
+    expect(note).toHaveTextContent(/your personal best stays as it is/i);
+    expect(screen.getByRole('checkbox', { name: /fish year 2026/i })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /personal best/i })).not.toBeChecked();
+  });
+
+  test('when that replaced best is all that was written there is nothing to undo, and no button', async () => {
+    useAuth.mockReturnValue(makeAuth({ ...deleters(), uploadPersonalBest: jest.fn().mockResolvedValue({ error: null, bestEntry: { id: 'pb-1' }, replaced: true }) }));
+    renderModal({ preset: { personalBest: true } });
+    await fillCatch();
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(within(done).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(within(done).getByRole('button', { name: /done/i })).toBeInTheDocument();
+  });
+
+  test('a place it couldn\'t be taken back from is named, and the rest still are', async () => {
+    const auth = makeAuth({ ...deleters(), deleteTripCatch: jest.fn().mockResolvedValue({ error: new Error('offline') }) });
+    useAuth.mockReturnValue(auth);
+    const onUndone = jest.fn();
+    renderModal({ onUndone });
+    await fillCatch();
+    await userEvent.click(await screen.findByRole('checkbox', { name: /montauk run/i }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: /catch logged/i })).getByRole('button', { name: 'Undo' }));
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent(/taken back from fish year 2026\./i);
+    expect(note).toHaveTextContent(/couldn't take it back from montauk run: delete it there/i);
+    expect(onUndone.mock.calls[0][0].map((entry) => entry.key)).toEqual(['fishYear']);
+    // What is still logged isn't offered again.
+    expect(screen.getByRole('checkbox', { name: /montauk run/i })).not.toBeChecked();
+  });
+});
+
 test('only tournaments and trips running on the catch date are offered', async () => {
   useAuth.mockReturnValue(makeAuth());
   renderModal();

@@ -55,8 +55,14 @@ test('a trip that is on says so, and an entered tournament says you are on the b
   expect(items[1].detail).toMatch(/on the board/);
 });
 
-test('an unfinished profile gets a nudge', () => {
-  expect(keys(homeAgenda({ ...base, myFishYearCatches: [{ month: 'July' }], profile: { home_water: '' } }))).toEqual(['profile']);
+test('an unfinished profile gets a nudge, pointing at the half of Profile that is missing something', () => {
+  const caught = { ...base, myFishYearCatches: [{ month: 'July' }] };
+  // No photo: the card, on "You".
+  expect(homeAgenda({ ...caught, profile: { home_water: '' } })).toEqual([expect.objectContaining({ key: 'profile', to: '/profile', detail: expect.stringContaining('a photo and your home water') })]);
+  expect(homeAgenda({ ...caught, profile: { home_water: 'Barnegat Bay' } })).toEqual([expect.objectContaining({ key: 'profile', to: '/profile', detail: expect.stringMatching(/^Add a photo so/) })]);
+  // A photo but no home water: the details, on "Account".
+  expect(homeAgenda({ ...caught, profile: { avatar_url: 'a.jpg', home_water: '' } })).toEqual([expect.objectContaining({ key: 'profile', to: '/profile/account', detail: expect.stringContaining('home water') })]);
+  expect(keys(homeAgenda(caught))).toEqual([]);
 });
 
 test('for the admin, sign-ups waiting to be let in come first and point at the admin page', () => {
@@ -68,7 +74,7 @@ test('for the admin, sign-ups waiting to be let in come first and point at the a
 
 test('a password that is in breach dumps goes to the top of the list, linking to where it is changed', () => {
   const items = homeAgenda({ ...base, waitingToJoin: 2, passwordWarning: true });
-  expect(items[0]).toEqual(expect.objectContaining({ key: 'password', title: 'Change your password', to: '/profile#password' }));
+  expect(items[0]).toEqual(expect.objectContaining({ key: 'password', title: 'Change your password', to: '/profile/account#password' }));
   expect(keys(homeAgenda({ ...base, passwordWarning: false }))).not.toContain('password');
 });
 

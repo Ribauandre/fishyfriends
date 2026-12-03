@@ -5,6 +5,7 @@ import FishIllustration from './components/FishIllustration';
 import AnglerBestItem from './components/AnglerBestItem';
 import Photo from './components/Photo';
 import { applySpotChange } from './utils/catchSpots';
+import { useFishRemoval } from './components/FishRemoval';
 
 function AnglerCard({ profile, personalBests, isYou, onDelete, highlightBestId, highlightCommentId, onSpotChange }) {
   const containsHighlight = personalBests.some((best) => best.id === highlightBestId);
@@ -52,11 +53,19 @@ export default function Anglers() {
   const highlightBestId = searchParams.get('best');
   const highlightCommentId = searchParams.get('comment');
 
-  async function handleDeleteBest(id) {
-    const result = await deletePersonalBest(id);
-    if (!result.error) setRoster((previous) => previous.map((entry) => entry.profile.id === user.id
-      ? { ...entry, personalBests: entry.personalBests.filter((best) => best.id !== id) }
-      : entry));
+  // A best that also counts somewhere else (Fish Year, a tournament, a trip) asks about those first.
+  const removal = useFishRemoval();
+  function handleDeleteBest(id) {
+    return removal.remove({
+      row: roster.find((entry) => entry.profile.id === user.id)?.personalBests.find((best) => best.id === id), here: { kind: 'personalBest', label: 'Personal bests' },
+      removeHere: async () => {
+        const result = await deletePersonalBest(id);
+        if (!result.error) setRoster((previous) => previous.map((entry) => entry.profile.id === user.id
+          ? { ...entry, personalBests: entry.personalBests.filter((best) => best.id !== id) }
+          : entry));
+        return result;
+      },
+    });
   }
 
   // (A spot's poster made it private, shared it or took it off: every best of theirs from
@@ -107,5 +116,6 @@ export default function Anglers() {
       />)}
       {filtered.length === 0 && <p className="month-empty">Nobody matches that. Try a different name or water.</p>}
     </div>}
+    {removal.dialog}
   </main>;
 }

@@ -5,8 +5,11 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import RiverGauges from './RiverGauges';
 import { useAuth } from './context/AuthContext';
 import * as usgs from './utils/riverGauges';
+import { readPlaceWeek } from './utils/placeWeek';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
+// How a place's week reads is the forecast's business (utils/placeWeek.test.js): here it answers what a test tells it to.
+jest.mock('./utils/placeWeek', () => ({ readPlaceWeek: jest.fn() }));
 // The page's arithmetic is the real thing; only the four questions it puts to USGS, and the
 // search, are answered here. (The list is read from one answer: the last three days of every
 // gauge's flow and, where it has a thermometer, its water temperature.) CRA resets mocks
@@ -191,6 +194,7 @@ beforeEach(() => {
   scrolledTo(0);
   time = NOW;
   answers();
+  readPlaceWeek.mockResolvedValue(null);
 });
 
 describe('the list', () => {
@@ -673,6 +677,50 @@ describe('a river\'s page', () => {
     window.localStorage.setItem('fishyfriends:gauges-view', '{broken');
     await open();
     expect(await screen.findByText(MIXED)).toBeInTheDocument();
+  });
+});
+
+// A river on the club's forecast list can be paired with its gauge (migration 0054). The gauge
+// says what the river is doing now; which day to go is the forecast's, and a tap away.
+describe('a river that is also on the forecast list', () => {
+  const south = { id: 'p-south', name: 'South Branch Raritan', kind: 'river', lat: 40.696, lng: -74.872, gauge_site_no: '01396500' };
+  const rockaway = { id: 'p-rock', name: 'Rockaway River', kind: 'river', lat: 40.9, lng: -74.4, gauge_site_no: '01379845' };
+  const elsewhere = { id: 'p-hook', name: 'Sandy Hook', kind: 'surf', lat: 40.45, lng: -73.985, gauge_site_no: null };
+
+  test('its gauge\'s page says the week\'s best day there, and opens that place\'s forecast', async () => {
+    readPlaceWeek.mockResolvedValue({ today: { when: 'Today', text: 'Fair all day: wind NW 14 mph.', level: 'fair' }, best: { when: 'Saturday', text: 'Good all day: light wind and dry.', level: 'good' } });
+    await open({ listFishingPlaces: jest.fn().mockResolvedValue([elsewhere, south]) }, '/gauges/01396500');
+    const line = await screen.findByRole('link', { name: /its forecast/i });
+    expect(line).toHaveAttribute('href', '/forecast/p-south');
+    expect(line).toHaveTextContent('THE WEEK AHEAD · SOUTH BRANCH RARITAN');
+    await waitFor(() => expect(line).toHaveTextContent('Best day: Saturday. Good all day: light wind and dry.'));
+    expect(readPlaceWeek).toHaveBeenCalledWith(south);
+  });
+
+  test('a week with nothing better than poor says so, as the place\'s own page does', async () => {
+    readPlaceWeek.mockResolvedValue({ today: { when: 'Today', text: 'Poor all day: heavy rain.', level: 'poor' }, best: { when: 'Today', text: 'Poor all day: heavy rain.', level: 'poor' } });
+    await open({ listFishingPlaces: jest.fn().mockResolvedValue([south]) }, '/gauges/01396500');
+    await waitFor(() => expect(screen.getByRole('link', { name: /its forecast/i })).toHaveTextContent('No good day this week'));
+  });
+
+  test('a forecast that can\'t be read still leaves the way to it', async () => {
+    readPlaceWeek.mockRejectedValue(new Error('down'));
+    await open({ listFishingPlaces: jest.fn().mockResolvedValue([south]) }, '/gauges/01396500');
+    const line = await screen.findByRole('link', { name: /its forecast/i });
+    expect(line).toHaveAttribute('href', '/forecast/p-south');
+    expect(line).toHaveTextContent('Which day to go this week');
+  });
+
+  test('a river with two gauges shows it on both: the pairing is the river\'s', async () => {
+    await open({ listFishingPlaces: jest.fn().mockResolvedValue([rockaway]) }, '/gauges/01380450');
+    expect(await screen.findByRole('link', { name: /its forecast/i })).toHaveAttribute('href', '/forecast/p-rock');
+  });
+
+  test('a gauge nothing is paired with says nothing about a forecast', async () => {
+    await open({ listFishingPlaces: jest.fn().mockResolvedValue([elsewhere, south]) }, '/gauges/01400500');
+    await screen.findByRole('heading', { level: 1, name: 'Raritan River' });
+    expect(screen.queryByRole('link', { name: /its forecast/i })).toBeNull();
+    expect(readPlaceWeek).not.toHaveBeenCalled();
   });
 });
 

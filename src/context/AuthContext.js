@@ -655,7 +655,7 @@ export function AuthProvider({ children }) {
     return { ...result, avatarUrl };
   }
 
-  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile, spot, weather }) {
+  async function uploadPersonalBest({ species: typedSpecies, sizeLabel, caughtAt, file: rawFile, spot, weather, fishId }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -676,7 +676,8 @@ export function AuthProvider({ children }) {
     }
 
     const existing = personalBests.find((best) => canonicalSpecies(best.species, customSpecies) === species);
-    const row = { user_id: user.id, species: species.trim(), size_label: sizeLabel || '', caught_at: caughtAt || null, ...(photoUrl ? { photo_url: photoUrl } : {}) };
+    // (A best that is replaced becomes the new fish: it takes that fish's id with its size and date.)
+    const row = { user_id: user.id, species: species.trim(), size_label: sizeLabel || '', caught_at: caughtAt || null, ...(photoUrl ? { photo_url: photoUrl } : {}), ...(fishId ? { fish_id: fishId } : {}) };
     const { data, error } = existing
       ? await supabase.from('personal_bests').update(row).eq('id', existing.id).select().maybeSingle()
       : await supabase.from('personal_bests').insert(row).select().maybeSingle();
@@ -692,7 +693,8 @@ export function AuthProvider({ children }) {
     setPersonalBests((previous) => existing ? previous.map((entry) => (entry.id === existing.id ? best : entry)) : [...previous, best]);
     setNotice('Personal best saved.');
     registerSpecies(species);
-    return { error: null, bestEntry: best, ...spotOutcome(saved), ...weatherOutcome(kept) };
+    // `replaced`: this wrote over an older best, which is gone (and its photo with it) and can't be undone.
+    return { error: null, bestEntry: best, replaced: Boolean(existing), ...spotOutcome(saved), ...weatherOutcome(kept) };
   }
 
   async function deletePersonalBest(id) {
@@ -839,7 +841,7 @@ export function AuthProvider({ children }) {
     return spots ? withSpotsAndWeather('fish_year_catch', data || []) : data || [];
   }
 
-  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile, spot, weather }) {
+  async function logFishYearCatch({ year, month, species, caughtAt, file: rawFile, spot, weather, fishId }) {
     const trimmedSpecies = canonicalSpecies(species, customSpecies);
     if (!trimmedSpecies) return { error: new Error('Name the species you caught.') };
     if (rawFile && !rawFile.type.startsWith('image/')) return { error: new Error('Choose an image file.') };
@@ -869,7 +871,7 @@ export function AuthProvider({ children }) {
     }
 
     const authorName = profile.display_name || user.email?.split('@')[0] || 'Angler';
-    const row = { user_id: user.id, angler_name: authorName, angler_avatar_url: profile.avatar_url || '', year, month, species: trimmedSpecies, caught_at: caughtAt || null, photo_url: photoUrl };
+    const row = { user_id: user.id, angler_name: authorName, angler_avatar_url: profile.avatar_url || '', year, month, species: trimmedSpecies, caught_at: caughtAt || null, photo_url: photoUrl, ...(fishId ? { fish_id: fishId } : {}) };
     const { data, error } = await supabase.from('fish_year_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(trimmedSpecies);
@@ -930,7 +932,7 @@ export function AuthProvider({ children }) {
     return data;
   }
 
-  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile, spot, weather }) {
+  async function submitTournamentEntry({ tournamentId, species: typedSpecies, size, caughtAt, file: rawFile, spot, weather, fishId }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const numericSize = Number(size);
@@ -953,7 +955,7 @@ export function AuthProvider({ children }) {
     }
 
     const authorName = profile.display_name || user.email?.split('@')[0] || 'Angler';
-    const row = { tournament_id: tournamentId, user_id: user.id, angler_name: authorName, angler_avatar_url: profile.avatar_url || '', species: species.trim(), size: numericSize, caught_at: caughtAt || null, photo_url: photoUrl };
+    const row = { tournament_id: tournamentId, user_id: user.id, angler_name: authorName, angler_avatar_url: profile.avatar_url || '', species: species.trim(), size: numericSize, caught_at: caughtAt || null, photo_url: photoUrl, ...(fishId ? { fish_id: fishId } : {}) };
     const { data, error } = await supabase.from('tournament_entries').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species);
@@ -1715,7 +1717,7 @@ export function AuthProvider({ children }) {
   }
 
   // Fishing places (migration 0051): the club's shared list of waters for the forecast page
-  // (Plan > Forecast). Only the list is kept here — which places, what to call them and what
+  // (Water > Forecast). Only the list is kept here — which places, what to call them and what
   // kind of water each is. The forecast is asked of Open-Meteo by the page each time
   // (utils/fishingForecast.js). Any member adds one; whoever added it, or the admin, removes
   // it; nobody edits one (the database has no update to give).
@@ -1727,7 +1729,9 @@ export function AuthProvider({ children }) {
     return (data || []).map((row) => ({ ...row, lat: Number(row.lat), lng: Number(row.lng) }));
   }
 
-  async function addFishingPlace({ name, kind, lat, lng }) {
+  // `gaugeSiteNo`: for a river, the station number of the gauge on it, if it is one on the
+  // club's gauge list (migration 0054; the database refuses any other).
+  async function addFishingPlace({ name, kind, lat, lng, gaugeSiteNo }) {
     if (!isSupabaseConfigured || !user) return { error: new Error('Sign in before adding a place.') };
     const latitude = Number(lat);
     const longitude = Number(lng);
@@ -1736,6 +1740,7 @@ export function AuthProvider({ children }) {
       // About a hundred metres: a forecast is for miles of water, and the whole club sees this list.
       lat: Math.round(latitude * 1000) / 1000, lng: Math.round(longitude * 1000) / 1000,
       added_by: user.id, added_by_name: profile.display_name || user.email?.split('@')[0] || 'Angler',
+      ...(kind === 'river' && gaugeSiteNo ? { gauge_site_no: String(gaugeSiteNo) } : {}),
     };
     if (!row.name) return { error: new Error('Give the place a name.') };
     if (!FISHING_KINDS.has(row.kind)) return { error: new Error('Say what kind of water it is.') };
@@ -1749,6 +1754,25 @@ export function AuthProvider({ children }) {
       return { error: said };
     }
     return { error: null, place: data ? { ...data, lat: Number(data.lat), lng: Number(data.lng) } : null };
+  }
+
+  // Pair a river place with a gauge on the club's list, or (null) take the pairing off. It is
+  // the one thing about a place that can be changed, and only by whoever added the place or
+  // the admin: for anyone else the database changes nothing, and this says so.
+  async function setFishingPlaceGauge(id, siteNo) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in first.') };
+    const { data, error } = await supabase.from('fishing_places').update({ gauge_site_no: siteNo ? String(siteNo) : null }).eq('id', id).select();
+    if (error) {
+      const said = error.code === '23503' ? new Error('That gauge isn\'t on the club\'s list any more.') : error.code === '23514' ? new Error('Only a river can be paired with a gauge.') : error;
+      setNotice(said.message);
+      return { error: said };
+    }
+    if (!data || data.length === 0) {
+      const refused = new Error('Only whoever added a place, or the admin, can pair it with a gauge.');
+      setNotice(refused.message);
+      return { error: refused };
+    }
+    return { error: null, place: { ...data[0], lat: Number(data[0].lat), lng: Number(data[0].lng) } };
   }
 
   async function removeFishingPlace(id) {
@@ -2020,7 +2044,7 @@ export function AuthProvider({ children }) {
     return withSpotsAndWeather('trip_catch', data || []);
   }
 
-  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile, spot, weather }) {
+  async function logTripCatch({ tripId, species: typedSpecies, lengthIn, caughtAt, file: rawFile, spot, weather, fishId }) {
     const species = canonicalSpecies(typedSpecies, customSpecies);
     if (!species) return { error: new Error('Name the species you caught.') };
     const length = String(lengthIn ?? '').trim();
@@ -2042,7 +2066,7 @@ export function AuthProvider({ children }) {
       photoUrl = `${data.publicUrl}?v=${Date.now()}`;
     }
 
-    const row = { trip_id: tripId, user_id: user.id, angler_name: myName(), species: species.trim(), length_in: length ? Number(length) : null, caught_at: caughtAt || null, photo_url: photoUrl };
+    const row = { trip_id: tripId, user_id: user.id, angler_name: myName(), species: species.trim(), length_in: length ? Number(length) : null, caught_at: caughtAt || null, photo_url: photoUrl, ...(fishId ? { fish_id: fishId } : {}) };
     const { data, error } = await supabase.from('trip_catches').insert(row).select().maybeSingle();
     if (error) { setNotice(error.message); return { error }; }
     registerSpecies(species.trim());
@@ -2056,6 +2080,44 @@ export function AuthProvider({ children }) {
     if (error) setNotice(error.message);
     else removePhotosOf(removed);
     return { error: error || null };
+  }
+
+  // --- One fish, the places it counts -----------------------------------------------------------
+  // A fish logged once can sit on up to four boards, a row on each, tied by the `fish_id` the
+  // Log a catch form gave them (migration 0053). `listFishPlaces` finds the caller's own rows
+  // for one fish, so that deleting it from one place can offer the rest (components/
+  // FishRemoval.js); `removeFishPlace` takes one of them off, by the deleter its board already
+  // has. The id is whatever a browser wrote, so it is only ever read beside user_id.
+  async function listFishPlaces(fishId) {
+    if (!isSupabaseConfigured || !user || !fishId) return [];
+    const mine = (table, columns) => supabase.from(table).select(columns).eq('fish_id', fishId).eq('user_id', user.id);
+    const [board, bests, entries, tripRows] = await Promise.all([
+      mine('fish_year_catches', 'id, year'), mine('personal_bests', 'id'),
+      mine('tournament_entries', 'id, tournament_id'), mine('trip_catches', 'id, trip_id'),
+    ]);
+    const named = async (table, ids) => {
+      if (!ids.length) return {};
+      const { data } = await supabase.from(table).select('id, name').in('id', [...new Set(ids)]);
+      return Object.fromEntries((data || []).map((row) => [row.id, row.name]));
+    };
+    const [tournamentNames, tripNames] = await Promise.all([
+      named('tournaments', (entries.data || []).map((row) => row.tournament_id)),
+      named('trips', (tripRows.data || []).map((row) => row.trip_id)),
+    ]);
+    return [
+      ...(board.data || []).map((row) => ({ kind: 'fishYear', id: row.id, label: `Fish Year ${row.year}` })),
+      ...(bests.data || []).map((row) => ({ kind: 'personalBest', id: row.id, label: 'Personal bests' })),
+      ...(entries.data || []).map((row) => ({ kind: 'tournament', id: row.id, label: tournamentNames[row.tournament_id] || 'A tournament' })),
+      ...(tripRows.data || []).map((row) => ({ kind: 'trip', id: row.id, label: tripNames[row.trip_id] || 'A trip' })),
+    ];
+  }
+
+  function removeFishPlace(place) {
+    if (place?.kind === 'fishYear') return deleteFishYearCatch(place.id);
+    if (place?.kind === 'personalBest') return deletePersonalBest(place.id);
+    if (place?.kind === 'tournament') return deleteTournamentEntry(place.id);
+    if (place?.kind === 'trip') return deleteTripCatch(place.id);
+    return Promise.resolve({ error: new Error('That isn\'t a place a catch is kept.') });
   }
 
   // --- Year of Fish (src/YearOfFish.js; what it says is utils/yearReview.js) -----------------
@@ -2346,14 +2408,14 @@ export function AuthProvider({ children }) {
     listMapMembers, inviteToWaypointMap, removeMapMember, respondToWaypointInvite, listMyWaypointInvites,
     listWaypoints, addWaypoint, importWaypoints, deleteWaypoint,
     listRiverGauges, addRiverGauge, removeRiverGauge,
-    listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches,
+    listFishingPlaces, addFishingPlace, setFishingPlaceGauge, removeFishingPlace, listCrewCatches,
     listTrips, getTrip, createTrip, updateTrip, deleteTrip,
     listTripAttendees, joinTrip, leaveTrip, removeTripAttendee,
     listTripExpenses, addTripExpense, deleteTripExpense,
     listTripSettlements, recordTripSettlement, deleteTripSettlement,
     listVenmoHandles, listTripItems, addTripItem, setTripItemClaim, deleteTripItem,
     getMyPaymentContacts, saveMyPaymentContacts, listPaymentContacts,
-    listTripCatches, logTripCatch, deleteTripCatch,
+    listTripCatches, logTripCatch, deleteTripCatch, listFishPlaces, removeFishPlace,
     setCatchSpotPrivate, removeCatchSpot,
     getGameProfile, listMyTrophies, logGameCatch, logJunk, purchaseUpgrade, rebuildTrack, joinCharterClub, claimWeeklyBounty, listClubRecords, charterBoat, purchaseLure, purchaseFlyRod, purchaseApparel, saveLook,
     claimQuestReward, listDerbyLeaders, listFishYearBounties, claimFishYearBounties, joinDock, claimDerbyWin,

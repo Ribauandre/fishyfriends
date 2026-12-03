@@ -72,6 +72,7 @@ function App() {
       <Route path="/account" element={<AuthPage />} />
       <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+      <Route path="/profile/account" element={<ProtectedRoute><Profile part="account" /></ProtectedRoute>} />
       <Route path="/fluke-tournament" element={<Navigate to="/tournaments" replace />} />
       <Route path="/tournaments" element={<ProtectedRoute><Tournaments /></ProtectedRoute>} />
       <Route path="/tournaments/:tournamentId" element={<ProtectedRoute><TournamentDetail /></ProtectedRoute>} />

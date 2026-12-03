@@ -9,8 +9,9 @@ import {
   periodRange, readingAge, riverGroupKey, riverKey, searchGauges, seriesOf, stateName, temperatureText, yearBefore, yearBeforeMs,
 } from './utils/riverGauges';
 import { LEVELS, bandOf, changeText, fishingNotes, headline, levelOf, readGauge, readTitle, tally, timesNormalText, trendLabel, trendNote, waterNote } from './utils/riverRead';
+import { readPlaceWeek } from './utils/placeWeek';
 
-// River gauges (Plan > Gauges): which of the club's rivers to fish for trout today, and how.
+// River gauges (Water > Gauges): which of the club's rivers to fish for trout today, and how.
 //
 // Two pages in one component. /gauges is the list: a sentence on how the rivers are running,
 // the average water temperature, and a row a river. A row says, for the river's gauge, how
@@ -256,9 +257,32 @@ function ChartControls({ view, shown, hasTemp, range, custom, today, onChange, o
 // The line a trout angler would want ruled across a temperature chart.
 const TOO_WARM = { value: 68, label: '68 °F: too warm for trout' };
 
+// The gauge says what the river is doing now; which day to go is the forecast's. A river that
+// is also on the club's forecast list, paired with this gauge (migration 0054), gets a line
+// saying the week's best day there, and a tap opens that place's forecast. The line is there
+// before the forecast has answered, and if it never does.
+function PlaceWeek({ place }) {
+  const [week, setWeek] = useState(undefined);
+  useEffect(() => {
+    let live = true;
+    readPlaceWeek(place).then((read) => { if (live) setWeek(read || null); }, () => { if (live) setWeek(null); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place.id]);
+  const best = week?.best;
+  const line = !week ? 'Which day to go this week'
+    : !best || best.level === 'poor' || best.level === 'no' ? 'No good day this week'
+      : `Best day: ${best.when}. ${best.text}`;
+  return <Link className="conditions-line gauge-week" to={`/forecast/${place.id}`}>
+    <span className="eyebrow">THE WEEK AHEAD · {place.name.toUpperCase()}</span>
+    <strong>{line}</strong>
+    <em>Its forecast <span aria-hidden="true">→</span></em>
+  </Link>;
+}
+
 // One river's page: the read in a few words and the story behind it, the numbers, how to
 // fish it, and the chart.
-function RiverView({ gauge, siblings, read, heard, lost, unrated, problem, frame, stale, waiting, metric, hasTemp, view, range, custom, today, now, busy, canRemove, linkState, headingRef, onBack, onChange, onReading, onCustom, onRefresh, onRemove }) {
+function RiverView({ gauge, siblings, places = [], read, heard, lost, unrated, problem, frame, stale, waiting, metric, hasTemp, view, range, custom, today, now, busy, canRemove, linkState, headingRef, onBack, onChange, onReading, onCustom, onRefresh, onRemove }) {
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [refused, setRefused] = useState('');
@@ -305,6 +329,8 @@ function RiverView({ gauge, siblings, read, heard, lost, unrated, problem, frame
     </div>
 
     {problem && <p className="form-error gauge-problem" role="alert">{problem}</p>}
+
+    {places.map((place) => <PlaceWeek key={place.id} place={place} />)}
 
     <div className="gauge-view">
       <section className="gauge-read" aria-label="How it is running">
@@ -478,7 +504,15 @@ function Sources() {
 }
 
 export default function RiverGauges({ clock = Date.now }) {
-  const { user, isAdmin, listRiverGauges, removeRiverGauge } = useAuth();
+  const { user, isAdmin, listRiverGauges, removeRiverGauge, listFishingPlaces } = useAuth();
+  // The club's fishing places: a river on the forecast list can be paired with one of these gauges.
+  const [places, setPlaces] = useState([]);
+  const placesAsk = useRef(listFishingPlaces);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve(placesAsk.current ? placesAsk.current() : []).then((rows) => { if (active) setPlaces(rows || []); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   // The river being looked at, by its gauge's station number: none on the list itself.
   const { siteNo = '' } = useParams();
   const navigate = useNavigate();
@@ -743,6 +777,7 @@ export default function RiverGauges({ clock = Date.now }) {
     const group = groups.find((candidate) => candidate.key === riverGroupKey(selected));
     return <main className="content-shell gauges-page is-river">
       <RiverView key={site} gauge={selected} siblings={group ? group.gauges.filter((gauge) => gauge.id !== selected.id) : []}
+        places={places.filter((place) => place.gauge_site_no && (group ? group.gauges : [selected]).some((gauge) => gauge.site_no === place.gauge_site_no))}
         read={reads.get(site)} heard={head.heard.has(site)} lost={head.lost}
         unrated={head.blind ? 'couldn\'t be read today' : head.rated.has(site) ? 'no long-run record' : '…'} problem={problem}
         frame={frame} stale={stale} waiting={waiting} metric={metric} hasTemp={hasTemp} view={view} range={range} custom={custom} today={today} now={loadedAt} busy={busy}

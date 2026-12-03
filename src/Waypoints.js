@@ -92,7 +92,10 @@ export default function Waypoints() {
   async function handleRespond(inviteId, accept) {
     const result = await respondToWaypointInvite(inviteId, accept);
     if (result.error) return;
+    const accepted = invites.find((invite) => invite.id === inviteId);
     setInvites((previous) => previous.filter((invite) => invite.id !== inviteId));
+    // Saying yes to a map is asking to see it: straight to the map, not back to the list it is now on.
+    if (accept && (result.member?.map_id || accepted?.map_id)) { navigate(`/waypoints/${result.member?.map_id || accepted.map_id}`); return; }
     if (accept) listMyWaypointMaps().then(setMaps);
   }
 

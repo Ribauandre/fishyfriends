@@ -1,5 +1,5 @@
 // Which fish are usually around, for a kind of water and a month: the "what species" half of
-// the forecast page (Plan > Forecast). A calendar, not a forecast — nothing here knows this
+// the forecast page (Water > Forecast). A calendar, not a forecast — nothing here knows this
 // week's water — and deliberately a modest one: a fish is listed for a month only where a
 // source below says it is being caught then.
 //

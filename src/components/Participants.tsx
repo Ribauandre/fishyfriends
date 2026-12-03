@@ -98,11 +98,15 @@ function MonthCard({ month, index, entries, openAtFirst, currentUserId, onDelete
 }
 
 // `openMonths`: the indexes of the months to show open (the one it is now, and one just logged to).
-export default function Participants({ catches, openMonths = [], currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { catches: Catch[]; openMonths?: number[]; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
+// `currentMonth`: the index of the month it is. The board runs from that month back to January
+// (what was caught lately is what a visit is for), with the months still to come after them.
+export default function Participants({ catches, openMonths = [], currentMonth, currentUserId, onDelete, highlightId, highlightCommentId, onSpotChange }: { catches: Catch[]; openMonths?: number[]; currentMonth?: number; currentUserId?: string; onDelete: (id: string) => void; highlightId?: string | null; highlightCommentId?: string | null; onSpotChange?: SpotChange }) {
   const entries = React.useMemo(() => {
     const grouped: Record<string, Catch[]> = {};
     for (const entry of catches) grouped[entry.month] = [...(grouped[entry.month] || []), entry];
     return grouped;
   }, [catches]);
-  return <div className="participants-panel"><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to see its catches</span></div><div className="months-grid">{months.map((month, index) => <MonthCard key={month} month={month} index={index} entries={entries[month] || []} openAtFirst={openMonths.includes(index)} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div></div></div>;
+  const from = typeof currentMonth === 'number' && currentMonth >= 0 && currentMonth < 12 ? currentMonth : -1;
+  const order = months.map((_, index) => index).sort((a, b) => (a <= from ? (b <= from ? b - a : -1) : (b <= from ? 1 : a - b)));
+  return <div className="participants-panel"><div className="progress-board"><div className="progress-board-heading"><span className="eyebrow">MONTH-BY-MONTH</span><span className="muted-label">Tap a month to see its catches</span></div><div className="months-grid">{order.map((index) => <MonthCard key={months[index]} month={months[index]} index={index} entries={entries[months[index]] || []} openAtFirst={openMonths.includes(index)} currentUserId={currentUserId} onDelete={onDelete} highlightId={highlightId} highlightCommentId={highlightCommentId} onSpotChange={onSpotChange} />)}</div></div></div>;
 }

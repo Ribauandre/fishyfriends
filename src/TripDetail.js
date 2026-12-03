@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import FishIllustration from './components/FishIllustration';
 import TripFormModal from './components/TripFormModal';
@@ -82,6 +82,10 @@ export default function TripDetail() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showMath, setShowMath] = useState(false);
+  // What the sections further down hold, told to the jump links under the title as each loads.
+  const [packing, setPacking] = useState(null);
+  const [catchCount, setCatchCount] = useState(null);
+  const { hash } = useLocation();
 
   // Expenses and payments are only readable by people on the trip, so they're (re)loaded
   // whenever that changes rather than once with the trip.
@@ -110,6 +114,12 @@ export default function TripDetail() {
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId]);
+
+  // A link to one part of the trip (/trips/…#expenses, from the bell or the jump links): scrolled
+  // to once the trip is in, and again as the sections above it fill and push it down.
+  useEffect(() => {
+    if (!loading && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [hash, loading, packing, catchCount]);
 
   if (loading) return <main className="content-shell trips-page"><p className="month-empty">Loading the trip...</p></main>;
   if (!trip) return <main className="content-shell trips-page">
@@ -185,6 +195,13 @@ export default function TripDetail() {
 
   const dates = trip.starts_on === trip.ends_on ? trip.starts_on : `${trip.starts_on} — ${trip.ends_on}`;
   const total = totalCents(expenses);
+  // The page is long (money is a screen and a half down, the catches three): the links under
+  // the title go straight to each part, and each already says what is waiting there.
+  const jumps = isMember ? [
+    { id: 'expenses', label: 'Money', answer: expenses.length === 0 ? 'Nothing spent yet' : myBalance < 0 ? `You owe ${formatCents(-myBalance)}` : myBalance > 0 ? `You're owed ${formatCents(myBalance)}` : "You're square", urgent: myBalance < 0 },
+    { id: 'packing', label: 'Packing', answer: !packing ? '…' : packing.total === 0 ? 'Nothing listed yet' : packing.unclaimed ? `${packing.unclaimed} unclaimed` : 'All covered', urgent: Boolean(packing?.unclaimed) },
+    { id: 'catches', label: 'Catches', answer: catchCount === null ? '…' : catchCount === 0 ? 'None yet' : `${catchCount} logged` },
+  ] : [];
 
   return <main className="content-shell trips-page">
     <div className="page-intro challenge-intro">
@@ -202,6 +219,13 @@ export default function TripDetail() {
         <Link className="button button-quiet" to="/trips">All trips <span>→</span></Link>
       </div>
     </div>
+
+    {jumps.length > 0 && <nav className="trip-jump" aria-label="On this page">
+      {jumps.map((jump) => <Link key={jump.id} to={{ hash: `#${jump.id}` }} replace onClick={() => document.getElementById(jump.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+        <span className="eyebrow">{jump.label}</span>
+        <strong className={jump.urgent ? 'is-urgent' : ''}>{jump.answer}</strong>
+      </Link>)}
+    </nav>}
 
     <div className="trip-layout">
       <section className="table-card">
@@ -244,7 +268,7 @@ export default function TripDetail() {
       </section>
     </div>
 
-    <section className="table-card trip-money">
+    <section className="table-card trip-money" id="expenses">
       <div className="section-heading"><div><span className="eyebrow">SPLIT EVENLY</span><h2>Expenses</h2></div></div>
       {!isMember && <p className="month-empty">Join the trip to see and add expenses.</p>}
       {isMember && <>
@@ -279,7 +303,7 @@ export default function TripDetail() {
             </li>)}
           </ul>}
 
-        {myBalance > 0 && !venmo[user?.id] && !payContacts[user?.id]?.zelle && !payContacts[user?.id]?.appleCashPhone && <p className="muted-label">Add Venmo, Zelle or Apple Cash on your <Link className="text-link" to="/profile#getting-paid">Profile</Link> so people can pay you back.</p>}
+        {myBalance > 0 && !venmo[user?.id] && !payContacts[user?.id]?.zelle && !payContacts[user?.id]?.appleCashPhone && <p className="muted-label">Add Venmo, Zelle or Apple Cash on your <Link className="text-link" to="/profile/account#getting-paid">Profile</Link> so people can pay you back.</p>}
 
         {/* The sums behind "You owe" and "Settle up", for whoever wants to check them: one tap away. */}
         {expenses.length > 0 && <>
@@ -315,9 +339,9 @@ export default function TripDetail() {
       </>}
     </section>
 
-    {isMember && <TripPackingList tripId={trip.id} isCreator={isCreator} />}
+    {isMember && <TripPackingList tripId={trip.id} isCreator={isCreator} onTally={setPacking} />}
 
-    <TripCatches trip={trip} canLog={Boolean(myAttendance)} isCreator={isCreator} />
+    <TripCatches trip={trip} canLog={Boolean(myAttendance)} isCreator={isCreator} onTally={setCatchCount} />
 
     {isCreator && <p className="tournament-danger-zone"><button type="button" className="button button-danger" onClick={() => setConfirmingDelete(true)}>Delete this trip</button></p>}
 

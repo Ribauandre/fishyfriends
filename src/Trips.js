@@ -49,7 +49,7 @@ export default function Trips() {
   const past = (trips || []).filter((trip) => trip.ends_on < today).reverse();
 
   return <main className="content-shell trips-page">
-    <div className="page-intro">
+    <div className="page-intro" data-tour="trips-intro">
       <div>
         <span className="eyebrow">ROAD TRIP</span>
         <h1>Trips</h1>
