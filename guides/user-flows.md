@@ -8,7 +8,7 @@ It was written in December 2026 from the code and from walking the built site at
 
 - **Five tabs** (`utils/navSections.js`), each one question: Home; Compete, who is ahead (Fish Year, Tournaments, Crew); Plan, what we are doing together (Trips, Waypoints); Water, whether it is worth going (Forecast, Gauges); Game. A section with more than one page shows sub-tabs, and its tab reopens whichever of its pages was open last.
 - **Three things on every page** (the header; on a phone the game hides it): **Log a catch**, the **bell**, and the **avatar**, which opens Profile. Profile is two pages with sub-tabs of its own: **You** (your card, licenses, personal bests, Fish Bingo) and **Account** (details, getting paid back, passkeys, password, report a bug).
-- **Two inboxes.** The bell is *what happened to you* (a like, a comment, someone joined your trip, a trip expense, a map invitation), and each row opens the thing it is about. Home's "On your plate" is *what needs you* (this month's fish, an invitation, a trip coming up, an RSVP closing, a running tournament, an unfinished profile; for the admin, the club's chores), and each row opens where it gets done.
+- **Two inboxes.** The bell is *what happened to you* (a like, a comment, someone joined your trip, a trip expense, a map invitation; for the admin, somebody waiting to join), and each row opens the thing it is about. Home's "On your plate" is *what needs you* (this month's fish, an invitation, a trip coming up, an RSVP closing, a running tournament, an unfinished profile; for the admin, the club's chores), and each row opens where it gets done.
 - **A page asked for while signed out is kept**: sign in and you land on it (`utils/returnTo.js`).
 - **Links to one post** open its page with the post scrolled to and flashing: `/fish-year?catch=`, `/anglers?best=` (anyone's personal best), `/profile?best=` (your own, from a notification), `/tournaments/:id?entry=`, each with `&comment=` for one comment.
 
@@ -167,7 +167,7 @@ All of it starts the same way: Profile → "Club admin" (shown to the admin only
 
 ### 29. Let people in, and put people out
 - **Steps:** "At the door" → "Let … in" or "Turn down". "The crew" → Remove (a second tap confirms) → "Let back in".
-- **Told by:** Home's "… waiting to join" row. Nothing reaches the bell.
+- **Told by:** the bell, "… is waiting to join", the moment a new sign-up has confirmed their email and opened the site (it opens the admin page, and leaves the bell once anybody decides); and Home's "… waiting to join" row, which stays until the door is empty.
 
 ### 30. Close the club's doors, once each
 - **Steps:** "Make photos private"; turn off open live channels (a switch in Supabase, which the page checks for); "Check stored photos" for location data. Each is one line once it is done.

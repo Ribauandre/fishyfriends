@@ -76,6 +76,8 @@ const SEED = `
     ('${ADMIN}', 'Owner', 'owner-v'), ('${KEV}', 'Kev', 'kev-v'), ('${MIA}', 'Mia', ''), ('${GONE}', 'Gone', '')
   on conflict (id) do nothing;
   delete from public.profiles where id = '${NEWBIE}';
+  delete from public.notifications where type = 'signup';
+  delete from auth.users where id in ('66666666-6666-6666-6666-666666666666', '77777777-7777-7777-7777-777777777777');
 
   insert into public.club_members (user_id, status, is_admin) values
     ('${ADMIN}', 'approved', true), ('${KEV}', 'approved', false), ('${MIA}', 'approved', false), ('${GONE}', 'declined', false)
@@ -182,6 +184,27 @@ add('anon', 'makes the license bucket public', `update storage.buckets set publi
 add(NEWBIE, 'is told they are waiting', `select public.my_membership() ->> 'status' as status`, { value: 'pending' });
 for (const table of APP_TABLES) add(NEWBIE, `sees nothing in ${table}`, select(table), rows(0));
 add(NEWBIE, 'creates their own profile', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie') returning id`, rows(1), { keep: true });
+// --- Somebody waiting reaches the admin's bell (0055) -------------------------------------------
+// Written by the database when the profile above was made: the person waiting is no member, so
+// they could not have written it, and they are never told who the admin is.
+const UNCONFIRMED = '66666666-6666-6666-6666-666666666666';
+const INVITED = '77777777-7777-7777-7777-777777777777';
+const waitingFor = (who) => `select count(*) as n from public.notifications where type = 'signup' and target_id = '${who}'`;
+add('postgres', 'the admin\'s bell says somebody is waiting, once, under the name on their profile', `select count(*)::text || ' ' || min(actor_name) || ' ' || min(target_type) from public.notifications where type = 'signup' and recipient_id = '${ADMIN}' and target_id = '${NEWBIE}' and actor_id = '${NEWBIE}'`, { value: '1 Newbie club_member' });
+add('postgres', 'and nobody else\'s bell does', `${waitingFor(NEWBIE)} and recipient_id <> '${ADMIN}'`, { value: '0' });
+add(ADMIN, 'the admin reads it', `select * from public.notifications where type = 'signup'`, rows(1));
+add(NEWBIE, 'the person waiting cannot read it, or learn who it went to', `select * from public.notifications`, rows(0));
+add(KEV, 'nor can another member', `select * from public.notifications where type = 'signup'`, rows(0));
+add(NEWBIE, 'saving the profile again does not ring the bell again', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie again') on conflict (id) do update set display_name = excluded.display_name; reset role; ${waitingFor(NEWBIE)}`, { value: '1' });
+add(NEWBIE, 'the person waiting cannot write one themselves', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${NEWBIE}', 'signup', 'club_member', '${NEWBIE}')`, DENIED);
+add(KEV, 'a member cannot put one on the admin\'s bell under their own name', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${KEV}', 'signup', 'club_member', '${KEV}')`, DENIED);
+add(KEV, 'but still sends the kinds a member sends', `insert into public.notifications (recipient_id, actor_id, type, target_type, target_id) values ('${ADMIN}', '${KEV}', 'like', 'personal_best', '${PB1}')`, rows(1));
+add(ADMIN, 'letting them in takes it off the bell', `select public.set_club_membership('${NEWBIE}', 'approved'); ${waitingFor(NEWBIE)}`, { value: '0' });
+add(ADMIN, 'so does turning them down', `select public.set_club_membership('${NEWBIE}', 'declined'); ${waitingFor(NEWBIE)}`, { value: '0' });
+add('postgres', 'an account that hasn\'t confirmed its email is not announced, as it is not on the admin\'s list', `insert into auth.users (id, email, email_confirmed_at) values ('${UNCONFIRMED}', 'unconfirmed@example.test', null); insert into public.profiles (id, display_name) values ('${UNCONFIRMED}', 'Unconfirmed'); ${waitingFor(UNCONFIRMED)}`, { value: '0' });
+add('postgres', 'nor is someone already let in whose profile is only now made', `insert into auth.users (id, email) values ('${INVITED}', 'invited@example.test'); insert into public.club_members (user_id, status) values ('${INVITED}', 'approved'); insert into public.profiles (id, display_name) values ('${INVITED}', 'Invited'); ${waitingFor(INVITED)}`, { value: '0' });
+add('postgres', 'a name longer than a notification holds does not stop the profile being made', `insert into auth.users (id, email) values ('${INVITED}', 'invited@example.test'); insert into public.profiles (id, display_name) values ('${INVITED}', repeat('x', 80)); select count(*) as n from public.profiles where id = '${INVITED}'`, { value: '1' });
+add('postgres', 'neither trigger function can be called by a signed-in account or a visitor', `select count(*) as n from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('tell_admins_someone_is_waiting', 'clear_waiting_notifications') and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))`, { value: '0' });
 add(NEWBIE, 'sees only their own profile', select('profiles'), rows(1));
 add(NEWBIE, 'saves their own profile the way the app does (upsert)', `insert into public.profiles (id, display_name) values ('${NEWBIE}', 'Newbie') on conflict (id) do update set display_name = excluded.display_name`, rows(1));
 add(NEWBIE, 'edits their own profile', `update public.profiles set bio = 'hi' where id = '${NEWBIE}' returning id`, rows(1));
