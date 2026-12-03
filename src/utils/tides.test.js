@@ -1,4 +1,4 @@
-import { HALF_DAY, LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TIDES_API, TURN_REACH_MILES, TideError, clockAt, dayStart, fetchTides, laterText, loadStations, milesBetween, nearStations, recallStation, rememberStation, stationFor, tideText, tidesOfDay, tidesText } from './tides';
+import { HALF_DAY, LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TIDES_API, TURN_REACH_MILES, TideError, clockAt, dayStart, feetText, fetchTides, tideAt, tideHeading, tideHeightsText, tideSpan, laterText, loadStations, milesBetween, nearStations, recallStation, rememberStation, stationFor, tideText, tidesOfDay, tidesText } from './tides';
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const nearestStation = (place, stations, options = {}) => nearStations(place, stations, { ...options, count: 1 })[0] || null;
@@ -164,7 +164,7 @@ describe('a station\'s highs and lows', () => {
     const tides = await fetchTides('8531680', Date.parse('2026-12-03T05:00:00Z'), { fetchImpl });
     const [url] = fetchImpl.mock.calls[0];
     expect(url.startsWith(`${TIDES_API}?`)).toBe(true);
-    expect(Object.fromEntries(new URLSearchParams(url.split('?')[1]))).toEqual({ product: 'predictions', begin_date: '20261203', range: '216', datum: 'MLLW', station: '8531680', time_zone: 'gmt', units: 'english', interval: 'hilo', format: 'json' });
+    expect(Object.fromEntries(new URLSearchParams(url.split('?')[1]))).toEqual({ product: 'predictions', begin_date: '20261202', range: '264', datum: 'MLLW', station: '8531680', time_zone: 'gmt', units: 'english', interval: 'hilo', format: 'json' });
     expect(tides).toHaveLength(6);
     expect(tides[1]).toEqual({ t: Date.parse('2026-12-03T07:35:00Z'), high: true, feet: 4.547 });
     expect(tides[0]).toMatchObject({ high: false, feet: 0.118 });
@@ -206,5 +206,42 @@ describe('a day\'s tides at a place', () => {
     expect(clockAt(Date.parse('2026-12-03T12:00:00Z'))).toBe('12:00 PM');
     expect(dayStart('2026-12-03', NJ)).toBe(Date.parse('2026-12-03T05:00:00Z'));
     expect(dayStart('2026-12-03')).toBe(Date.parse('2026-12-03T00:00:00Z'));
+  });
+});
+
+describe('the curve between the turns', () => {
+  const H = 60 * 60 * 1000;
+  const turns = [{ t: 0, high: false, feet: 0.2 }, { t: 6 * H, high: true, feet: 4.8 }, { t: 12.5 * H, high: false, feet: -0.4 }];
+
+  test('runs through each turn, half way at half time, slack at the turns', () => {
+    expect(tideAt(turns, 0)).toBeCloseTo(0.2);
+    expect(tideAt(turns, 6 * H)).toBeCloseTo(4.8);
+    expect(tideAt(turns, 3 * H)).toBeCloseTo(2.5);
+    // About the rule of twelfths: a fifteenth in the first hour of six (the rule says a twelfth), a quarter by the second.
+    expect((tideAt(turns, H) - 0.2) / 4.6).toBeCloseTo((1 - Math.cos(Math.PI / 6)) / 2, 5);
+    expect((tideAt(turns, 2 * H) - 0.2) / 4.6).toBeCloseTo(0.25, 5);
+    expect(tideAt(turns, 9.25 * H)).toBeCloseTo(2.2);
+  });
+
+  test('says nothing outside the turns in hand', () => {
+    expect(tideAt(turns, -1)).toBeNull();
+    expect(tideAt(turns, 13 * H)).toBeNull();
+    expect(tideAt([], 0)).toBeNull();
+    expect(tideHeading(turns, -1)).toBe('');
+    expect(tideHeading(turns, 13 * H)).toBe('');
+  });
+
+  test('rising toward a high, falling toward a low', () => {
+    expect(tideHeading(turns, 2 * H)).toBe('rising');
+    expect(tideHeading(turns, 8 * H)).toBe('falling');
+  });
+
+  test('the week on one scale, and heights as the tables print them', () => {
+    expect(tideSpan(turns)).toEqual({ low: -0.4, high: 4.8 });
+    expect(tideSpan([])).toBeNull();
+    expect(feetText(4.62)).toBe('4.6 ft');
+    expect(feetText(-0.34)).toBe('-0.3 ft');
+    expect(feetText(-0.02)).toBe('0.0 ft');
+    expect(tideHeightsText(turns.slice(0, 2), 0)).toBe('Low 12:00 AM 0.2 ft · High 6:00 AM 4.8 ft');
   });
 });

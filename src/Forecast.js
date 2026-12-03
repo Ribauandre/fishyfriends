@@ -3,12 +3,13 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import FishIllustration from './components/FishIllustration';
 import MoonIcon from './components/MoonIcon';
+import TideCurve from './components/TideCurve';
 import PlacePicker from './components/PlacePicker';
 import speciesIcon from './utils/speciesOptions';
 import { FRESH_FOR_MINUTES, fetchForecast, isSalt, searchTowns } from './utils/fishingForecast';
 import { KINDS, RULES, answerText, dateOf, dayName, dayPlus, dayText, kindOf, levelOf, listWords, moonText, readWeek, thenText, weekAnswer } from './utils/fishingWeek';
 import { moonOfDay } from './utils/moonPhases';
-import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStart, fetchTides, laterText, loadStations, nearStations, recallStation, rememberStation, spanText, stationFor, tidesOfDay, tidesText } from './utils/tides';
+import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStart, fetchTides, laterText, loadStations, nearStations, recallStation, rememberStation, spanText, stationFor, tideHeightsText, tideSpan, tidesOfDay } from './utils/tides';
 import { CREW_LOG_DAYS, SEASON_SOURCES, crewCatches, foldCrewRows, inCalendar, monthName, monthOf, speciesForPlace } from './utils/fishingSeasons';
 import { OUT_ARROW } from './utils/glyphs';
 import { METRICS as GAUGE_METRICS, formatReading } from './utils/riverGauges';
@@ -108,7 +109,7 @@ const FROM_OPEN_METEO = [
   { name: 'Waves and water temperature', what: 'Wave height and period and sea surface temperature for the open water nearest a salt-water place. A bay gets the ocean outside it, which is why a bay is read for its water temperature and not for its waves.', service: 'Marine Weather API', link: 'https://open-meteo.com/en/docs/marine-weather-api' },
 ];
 const FROM_NOAA = [
-  { name: 'Tides', what: `The times of each day's high and low water at a tide station, on a salt-water place's own page: NOAA's predictions, worked out from that station's record. Wind and weather push the real tide ahead of the tables or behind them.`, service: 'Tide Predictions', link: 'https://tidesandcurrents.noaa.gov/tide_predictions.html' },
+  { name: 'Tides', what: `The time and height of each day's high and low water at a tide station, on a salt-water place's own page: NOAA's predictions, worked out from that station's record, in feet above its mean lower low water. The curve between them is drawn the way the tide tables' own instructions work out a height between the turns, and the bright stretch is the middle third of each tide, when about two thirds of the water moves. Wind and weather push the real tide ahead of the tables or behind them, and higher or lower.`, service: 'Tide Predictions', link: 'https://tidesandcurrents.noaa.gov/tide_predictions.html' },
 ];
 const WORKED_OUT = [
   { name: 'The fishing day', what: 'Half an hour before sunrise to half an hour after sunset, read as a morning and an afternoon. A day is as good as its better half, and says which half that is.' },
@@ -390,6 +391,13 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
   const moons = useMemo(() => (week ? moonsOf(week.days.map((day) => day.day), week.offset) : []), [week]);
   const moonLine = moonText(moons, today, { salt: kind.salt });
   const lead = moons.find((entry) => entry.moon?.key) || moons[0];
+  // The week's tides on one scale, so a big tide stands taller than a small one.
+  const tideWeek = useMemo(() => {
+    if (!tide.tides || !week?.days?.length) return null;
+    const from = dayStart(week.days[0].day, tide.offset);
+    const to = dayStart(week.days[week.days.length - 1].day, tide.offset) + 24 * 60 * 60 * 1000;
+    return tideSpan(tide.tides.filter((one) => one.t >= from - 12 * 60 * 60 * 1000 && one.t < to + 12 * 60 * 60 * 1000));
+  }, [tide.tides, tide.offset, week]);
 
   async function remove() {
     setRemoving(true); setRefused('');
@@ -428,10 +436,11 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
         {!week && <p className="month-empty gauge-note is-waiting" role="status">{lost ? 'The forecast couldn\'t be read.' : (waiting ? 'Reading the forecast...' : 'The forecast has nothing for this place.')}</p>}
         {week && <div className="forecast-sky">
           <TideStation tide={tide} bay={place.kind === 'bay'} />
+          {tide.tides && <p className="forecast-tide-key"><span className="tide-key-running" aria-hidden="true" />Each day's curve is bright where the water runs hardest, between the turns, and shaded outside the fishing day. Touch it to read the water.</p>}
           {moonLine && <p className="forecast-moon"><MoonIcon moon={lead?.moon} size={16} /><span>{moonLine}</span></p>}
         </div>}
         {week && <ol>
-          {week.days.map((day, index) => { const moon = moons[index]?.moon; const dayTides = tide.tides ? tidesOfDay(tide.tides, dayStart(day.day, tide.offset)) : null; return <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
+          {week.days.map((day, index) => { const moon = moons[index]?.moon; const start = dayStart(day.day, tide.offset); const dayTides = tide.tides ? tidesOfDay(tide.tides, start) : null; return <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
             <span className="forecast-day-name"><strong>{dayName(day.day, today)}</strong><span>{dayName(day.day, today, { short: true })} {dateOf(day.day)}</span>
               {moon && (moon.key
                 ? <span className="forecast-day-moon is-phase"><MoonIcon moon={moon} size={13} />{moon.name}</span>
@@ -444,7 +453,8 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
               {day.level && day.level !== 'good' && day.unsaid.length > 0 && <span className="forecast-day-why">{listWords(day.unsaid).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
               {day.marked.length > 0 && <span className="forecast-day-facts">{day.marked.map((fact, position) => <React.Fragment key={fact.text}>{position > 0 && ' · '}{fact.held ? <strong>{fact.text}</strong> : fact.text}</React.Fragment>)}</span>}
               {day.then && <span className="forecast-day-then">{thenText(day)}.</span>}
-              {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tidesText(dayTides, tide.offset)}</span>}
+              {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tideHeightsText(dayTides, tide.offset)}</span>}
+              {dayTides && dayTides.length > 0 && <TideCurve tides={tide.tides} start={start} offset={tide.offset} span={tideWeek} light={day.light} />}
               {!dayTides && tide.waiting && <span className="forecast-day-tides is-waiting"><b>Tides</b> ...</span>}
             </span>
           </li>; })}
