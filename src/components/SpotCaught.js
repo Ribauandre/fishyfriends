@@ -64,11 +64,11 @@ export default function SpotCaught({ spot, title, onChange, className = '' }) {
         <p className="spot-place">{place}</p>
         <p className="spot-note">{rough
           ? (mine
-            ? (spot.is_private ? 'Rough: your photo was taken somewhere in this circle. Only you can see it.' : 'Rough: your photo was taken somewhere in this circle. The crew sees the circle, not the spot.')
+            ? (spot.is_private ? 'Rough: it was caught somewhere in this circle. Only you can see it.' : 'Rough: it was caught somewhere in this circle. The crew sees the circle, not the spot.')
             : 'Somewhere in this circle: the area was shared, not the spot.')
           : (mine
-            ? (spot.is_private ? 'Read off your photo. Only you can see this spot.' : 'Read off your photo. The crew can see this spot on your catch.')
-            : 'Read off the photo: where it was taken.')}</p>
+            ? (spot.is_private ? 'Only you can see this spot.' : 'The crew can see this spot on your catch.')
+            : 'Where it was caught.')}</p>
         {mine && <div className="spot-owner">
           <label className="log-catch-option">
             <input type="checkbox" checked={asked === null ? Boolean(spot.is_private) : asked} disabled={busy} onChange={(event) => { const next = event.target.checked; setAsked(next); act(() => setCatchSpotPrivate(spot, next)); }} />

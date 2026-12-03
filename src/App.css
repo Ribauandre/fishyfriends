@@ -76,6 +76,10 @@ button { cursor: pointer; }
 .log-catch-spot legend { color: var(--coral); font-family: var(--font-head); font-size: 11px; font-weight: 800; letter-spacing: .12em; padding: 0 6px; text-transform: uppercase; }
 .log-catch-spot .spot-map { height: 168px; margin-top: 8px; }
 .catch-modal .log-catch-spot label.log-catch-option { border-bottom: 0; margin-top: 6px; padding-bottom: 4px; }
+.catch-modal p.log-catch-spot-links { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; }
+.spot-picker-frame { margin-top: 14px; position: relative; }
+.spot-sheet .spot-picker-map { height: min(56vh, 420px); margin-top: 0; }
+.spot-picker-pin { color: var(--coral); filter: drop-shadow(1px 1px 0 #000); left: 50%; line-height: 0; pointer-events: none; position: absolute; top: 50%; transform: translate(-50%, -100%); z-index: 500; }
 .log-catch-spot button.text-link { background: transparent; border: 0; cursor: pointer; min-height: 36px; padding: 6px 0; text-align: left; }
 .catch-modal p.log-catch-spot-off { margin: 8px 0 0; }
 .spot-map { border: 1px solid var(--line); height: 240px; isolation: isolate; margin-top: 14px; width: 100%; }

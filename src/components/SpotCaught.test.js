@@ -41,7 +41,7 @@ describe('somebody else\'s spot (which is here at all only because they shared i
     expect(within(dialog).getByRole('heading', { name: "Kev's Fluke" })).toBeInTheDocument();
     expect(within(dialog).getByRole('group', { name: "Map of where Kev's Fluke was caught" }).querySelectorAll('.leaflet-marker-icon')).toHaveLength(1);
     expect(within(dialog).getByText('40.46120° N, 73.99770° W')).toBeInTheDocument();
-    expect(within(dialog).getByText('Read off the photo: where it was taken.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Where it was caught.')).toBeInTheDocument();
   });
 
   test('offers nothing to change: no box to tick, nothing to take off', async () => {
@@ -70,7 +70,7 @@ describe('your own spot', () => {
     render(<SpotCaught spot={mine} title="Your Fluke" />);
     expect(label()).not.toHaveTextContent(/private/i);
     const dialog = await open();
-    expect(within(dialog).getByText('Read off your photo. The crew can see this spot on your catch.')).toBeInTheDocument();
+    expect(within(dialog).getByText('The crew can see this spot on your catch.')).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /keep this spot private/i })).not.toBeChecked();
     expect(within(dialog).getByRole('button', { name: /take the spot off/i })).toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe('your own spot', () => {
     expect(label()).toHaveTextContent(/spot caught.*private/i);
 
     const dialog = await open();
-    expect(within(dialog).getByText('Read off your photo. Only you can see this spot.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Only you can see this spot.')).toBeInTheDocument();
     const box = within(dialog).getByRole('checkbox', { name: /keep this spot private/i });
     expect(box).toBeChecked();
     await userEvent.click(box);

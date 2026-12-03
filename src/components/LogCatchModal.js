@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import SpeciesSelect from './SpeciesSelect';
 import SpotMap from './SpotMap';
+import SpotPicker from './SpotPicker';
 import { extractPhotoMoment } from '../utils/photoDate';
 import extractPhotoLocation from '../utils/photoLocation';
 import { formatSpot, recallSpotPrivate, recallSpotRough, rememberSpotPrivate, rememberSpotRough, roughSpot } from '../utils/catchSpots';
+import { placeForHomeWater } from '../utils/homeWater';
 import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeather';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
@@ -25,8 +27,11 @@ import { announceCatches } from '../utils/catchEvents';
 // the catch unless the box to keep it private is ticked — which starts where it was last left
 // on this device — and it can be left off altogether. Or it can go up rough (migration 0056):
 // a circle a mile around, snapped to a grid before it is sent, so the crew knows the water
-// without the rock; that box starts where it was last left too. The photo itself is stored
-// without any of it either way.
+// without the rock; that box starts where it was last left too. A photo that doesn't say
+// where — an iPhone keeps a picked photo's date but takes its location off, whatever its
+// picker was told — offers to place the spot on a map by hand (components/SpotPicker.js),
+// and then it is the same block, the same boxes. The photo itself is stored without any of
+// it either way.
 //
 // A photo that says where also gets the weather: what it was doing there on the catch's date
 // (at the hour on the photo's own clock, while the date is still the photo's), looked up
@@ -41,8 +46,8 @@ import { announceCatches } from '../utils/catchEvents';
 // thing can't be undone — a personal best that replaced an older one, whose photo is already
 // gone — and Undo says so and leaves it.
 export default function LogCatchModal({ preset = {}, onClose }) {
-  const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
-  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), spotRough: recallSpotRough(), weatherOff: false }));
+  const { user, profile, personalBests, listFishingPlaces, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
+  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotRead: false, spotPlaced: false, spotOff: false, spotPrivate: recallSpotPrivate(), spotRough: recallSpotRough(), weatherOff: false }));
   const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
   const [tournaments, setTournaments] = useState([]);
   const [trips, setTrips] = useState([]);
@@ -52,6 +57,8 @@ export default function LogCatchModal({ preset = {}, onClose }) {
     tournamentIds: preset.tournamentId ? [preset.tournamentId] : [],
     tripIds: preset.tripId ? [preset.tripId] : [],
   }));
+  // The map for placing a spot by hand, while it is open: where it starts.
+  const [placing, setPlacing] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [failures, setFailures] = useState([]);
@@ -105,10 +112,21 @@ export default function LogCatchModal({ preset = {}, onClose }) {
     const file = event.target.files?.[0];
     if (!file) return;
     // (The last photo's spot, and its weather, go with the last photo.)
-    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, weatherOff: false }));
+    setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotRead: false, spotPlaced: false, spotOff: false, weatherOff: false }));
     const [takenAt, spot] = await Promise.all([extractPhotoMoment(file), extractPhotoLocation(file)]);
     // Another photo may have been picked while this one was being read.
-    setForm((previous) => (previous.photoFile !== file ? previous : { ...previous, ...(takenAt ? { date: takenAt.date, dateFromPhoto: true, photoDate: takenAt.date, photoHour: takenAt.hour } : {}), spot }));
+    setForm((previous) => (previous.photoFile !== file ? previous : { ...previous, ...(takenAt ? { date: takenAt.date, dateFromPhoto: true, photoDate: takenAt.date, photoHour: takenAt.hour } : {}), spot, spotRead: true }));
+  }
+
+  // Where the map for placing a spot opens: the spot already placed; else the member's home
+  // water, when it is one of the club's fishing places; else the club's first place; else the
+  // whole country.
+  async function openPlacing() {
+    if (form.spot) { setPlacing({ lat: form.spot.lat, lng: form.spot.lng, zoom: 14 }); return; }
+    let places = [];
+    try { places = (await listFishingPlaces?.()) || []; } catch (placesError) { places = []; }
+    const place = placeForHomeWater(profile?.home_water, places) || places[0];
+    setPlacing(place ? { lat: Number(place.lat), lng: Number(place.lng), zoom: 12 } : {});
   }
 
   const toggle = (key, id) => setPicks((previous) => (id === undefined
@@ -237,6 +255,11 @@ export default function LogCatchModal({ preset = {}, onClose }) {
       </div>
       {undoNote && <p className="spot-note log-catch-undone" role="status">{undoNote}</p>}
       <label>Photo<input type="file" accept="image/*" onChange={handlePhoto} /></label>
+      {form.photoFile && form.spotRead && !form.spot && <fieldset className="log-catch-spot">
+        <legend>Spot caught</legend>
+        <p className="spot-note">Your photo doesn't say where it was taken. You can put the spot on a map yourself, or leave it off.</p>
+        <button type="button" className="text-link log-catch-spot-leave" onClick={openPlacing}>Place the spot on a map</button>
+      </fieldset>}
       {form.spot && <fieldset className="log-catch-spot">
         <legend>Spot caught</legend>
         {form.spotOff
@@ -244,7 +267,7 @@ export default function LogCatchModal({ preset = {}, onClose }) {
           : <>
             <SpotMap spot={shownSpot} label={form.spotRough ? 'Map of the area this photo was taken in' : 'Map of where this photo was taken'} />
             <p className="spot-place">{formatSpot(shownSpot)}</p>
-            <p className="spot-note" aria-live="polite">Your photo says where it was taken. {form.spotPrivate
+            <p className="spot-note" aria-live="polite">{form.spotPlaced ? 'You placed this pin.' : 'Your photo says where it was taken.'} {form.spotPrivate
               ? `Only you will see ${form.spotRough ? 'this area' : 'this spot'} on your catch.`
               : (form.spotRough ? 'The crew will see this circle on your catch, not the spot.' : 'The crew will see this spot on your catch.')}</p>
             <label className="log-catch-option">
@@ -255,9 +278,13 @@ export default function LogCatchModal({ preset = {}, onClose }) {
               <input type="checkbox" checked={form.spotPrivate} onChange={(event) => setForm({ ...form, spotPrivate: event.target.checked })} />
               <span><strong>Keep this spot private</strong><em>Only you will see it.</em></span>
             </label>
-            <button type="button" className="text-link log-catch-spot-leave" onClick={() => setForm({ ...form, spotOff: true })}>Leave the spot off this catch</button>
+            <p className="log-catch-spot-links">
+              <button type="button" className="text-link log-catch-spot-leave" onClick={openPlacing}>{form.spotPlaced ? 'Move the pin' : 'Not right? Move the pin'}</button>
+              <button type="button" className="text-link log-catch-spot-leave" onClick={() => setForm({ ...form, spotOff: true })}>Leave the spot off this catch</button>
+            </p>
           </>}
       </fieldset>}
+      {placing && <SpotPicker start={placing} onClose={() => setPlacing(null)} onPick={(spot) => { setPlacing(null); setForm((previous) => ({ ...previous, spot, spotPlaced: true, spotOff: false })); }} />}
       <label>Date<input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value, dateFromPhoto: false })} />{form.dateFromPhoto && <span className="field-hint">✓ Grabbed from the photo</span>}</label>
       {weatherKey && <fieldset className="log-catch-weather">
         <legend>Weather {weather.value ? weatherWhen(weather.value) : 'that day'}</legend>
@@ -266,7 +293,7 @@ export default function LogCatchModal({ preset = {}, onClose }) {
         {!form.weatherOff && weather.status === 'none' && <p className="spot-note" role="status">No weather could be found for that day, so none goes on this catch.</p>}
         {!form.weatherOff && weather.value && <>
           <p className="catch-weather-line">{weatherLine(weather.value)}</p>
-          <p className="spot-note" aria-live="polite">Looked up for where the photo was taken. The crew will see it on your catch{form.spotOff || form.spotPrivate ? ': the weather, not the spot' : ''}.</p>
+          <p className="spot-note" aria-live="polite">Looked up for {form.spotPlaced ? 'the spot you placed' : 'where the photo was taken'}. The crew will see it on your catch{form.spotOff || form.spotPrivate ? ': the weather, not the spot' : ''}.</p>
           <p className="log-catch-weather-foot">
             <button type="button" className="text-link log-catch-spot-leave" onClick={() => setForm({ ...form, weatherOff: true })}>Leave the weather off this catch</button>
             <a className="forecast-credit" href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a>
