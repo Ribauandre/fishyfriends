@@ -2,7 +2,34 @@
 
 Fishy Friends is a mobile-first fishing-club clubhouse. It combines member authentication, profiles, avatar uploads, a Fish Year monthly catch challenge, a species checklist ("fish bingo"), an angler directory with personal bests, user-created Tournaments with leaderboards, a crew activity feed, a first-run onboarding tour, catch photos, likes/comments/notifications, and a dark tattoo-inspired fishing visual system.
 
-This README is an implementation handoff for future developers and coding agents. It describes the current architecture, what is persisted, deployment rules, and the main maintenance risks. See `CLAUDE.md` for the condensed command/workflow reference used by coding agents.
+This README is an implementation handoff for future developers and coding agents. It describes the current architecture, what is persisted, deployment rules, and the main maintenance risks. See `CLAUDE.md` for the condensed command/workflow reference used by coding agents, and `guides/` for the full write-up of each larger feature.
+
+**Live site:** https://www.fishyfriends.club
+
+## Install it on your phone
+
+Fishy Friends is a web app, so there is nothing to download from an app store: you add the site to your home screen and it opens full screen with its own icon, like an app. It keeps itself up to date when the site is deployed (see below).
+
+**iPhone or iPad (Safari)**
+1. Open **https://www.fishyfriends.club** in Safari.
+2. Tap the **Share** button (the square with an arrow pointing up — at the bottom of the screen on an iPhone, at the top on an iPad).
+3. Scroll down and tap **Add to Home Screen**. (On recent iOS, leave **Open as Web App** switched on.)
+4. Tap **Add**. The Fishy Friends icon appears on your home screen.
+
+(On iOS 16.4 and later, Chrome and Edge on the iPhone can do the same from their own Share menu.)
+
+**Android (Chrome)**
+1. Open **https://www.fishyfriends.club** in Chrome.
+2. Tap the **⋮** menu at the top right.
+3. Tap **Install app** (on some phones it says **Add to Home screen**), then **Install**.
+
+**Computer (Chrome or Edge)**: open the site and click the install icon at the right end of the address bar (a monitor with a down arrow), or ⋮ menu → **Cast, save and share** → **Install page as app**.
+
+**After installing:** open it from the new icon and sign in once. On an iPhone the installed app keeps its own sign-in, separate from Safari, so you sign in again even if you already had in Safari. When a new version has been deployed, the app downloads it in the background and shows **"A new version of Fishy Friends is ready."** with a **Refresh** button: tap it to switch over.
+
+## Contributing
+
+More than one person works on this site, each with their own Claude Code sessions. Start with `CLAUDE.md`: "Getting started" (access, installing, the optional `.env.local` from `.env.example`, getting a member account approved) and "Working alongside other contributors" (fetch first, one deploy at a time, migration numbers, what to agree with the owner). Every push to the `deploy` branch goes live, database migrations included, so the person a session is working for approves each one.
 
 ## Product Surface
 
@@ -122,6 +149,9 @@ supabase/
   reset-crew-data.sql        Manual, one-off dev script: wipes profile/personal-best content (not auth.users)
   reset-storage.mjs          Manual, one-off dev script: empties the avatars/personal-bests Storage buckets
   confirmation-email.html    Branded Supabase signup confirmation template
+
+guides/                      One write-up per larger feature, and the security model: read before changing it
+.env.example                 Template for .env.local (public Supabase URL and publishable key only)
 
 scripts/
   moveBuildToDocs.js         Replaces docs/ with the current build/ output
