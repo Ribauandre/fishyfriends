@@ -514,6 +514,61 @@ describe('a photo that says where it was taken', () => {
     expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
   });
 
+  describe('where I am now', () => {
+    function giveLocation(answer) {
+      const getCurrentPosition = jest.fn((ok, fail) => answer(ok, fail));
+      Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+      return getCurrentPosition;
+    }
+    afterEach(() => { delete navigator.geolocation; });
+
+    test('asks the phone only when pressed, and opens the map there to be checked', async () => {
+      const ask = giveLocation((ok) => ok({ coords: { latitude: 40.4612345, longitude: -73.9977123 } }));
+      const auth = makeAuth();
+      useAuth.mockReturnValue(auth);
+      renderModal();
+      await pickPhoto(photoNowhere());
+      const offer = await spotBlock();
+      expect(ask).not.toHaveBeenCalled();
+      await userEvent.click(within(offer).getByRole('button', { name: 'Use where I am now' }));
+      expect(ask).toHaveBeenCalledTimes(1);
+      const picker = await screen.findByRole('dialog', { name: 'Place the spot caught' });
+      expect(within(picker).getByText(/where you are now/i)).toBeInTheDocument();
+      await userEvent.click(within(picker).getByRole('button', { name: 'Use this spot' }));
+      const block = await spotBlock();
+      expect(within(block).getByText(/you placed this pin/i)).toBeInTheDocument();
+      await fillCatch();
+      await submit();
+      await screen.findByRole('dialog', { name: /catch logged/i });
+      expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: expect.objectContaining({ lat: expect.any(Number), lng: expect.any(Number) }) }));
+    });
+
+    test('a refusal says how to allow it, and leaves the map as the way on', async () => {
+      giveLocation((ok, fail) => fail({ code: 1 }));
+      const auth = makeAuth();
+      useAuth.mockReturnValue(auth);
+      renderModal();
+      await pickPhoto(photoNowhere());
+      await userEvent.click(within(await spotBlock()).getByRole('button', { name: 'Use where I am now' }));
+      expect(await within(await spotBlock()).findByText(/isn't letting this site see where you are/i)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: 'Place the spot caught' })).not.toBeInTheDocument();
+      expect(within(await spotBlock()).getByRole('button', { name: 'Place the spot on a map' })).toBeInTheDocument();
+      await fillCatch();
+      await submit();
+      await screen.findByRole('dialog', { name: /catch logged/i });
+      expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
+    });
+
+    test('a browser with no location offers only the map', async () => {
+      useAuth.mockReturnValue(makeAuth());
+      renderModal();
+      await pickPhoto(photoNowhere());
+      const offer = await spotBlock();
+      expect(within(offer).queryByRole('button', { name: 'Use where I am now' })).not.toBeInTheDocument();
+      expect(within(offer).getByRole('button', { name: 'Place the spot on a map' })).toBeInTheDocument();
+    });
+  });
+
   test('a spot read off the photo can be moved too', async () => {
     useAuth.mockReturnValue(makeAuth());
     renderModal();

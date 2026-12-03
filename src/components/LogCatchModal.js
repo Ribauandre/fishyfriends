@@ -8,6 +8,7 @@ import { extractPhotoMoment } from '../utils/photoDate';
 import extractPhotoLocation from '../utils/photoLocation';
 import { formatSpot, recallSpotPrivate, recallSpotRough, rememberSpotPrivate, rememberSpotRough, roughSpot } from '../utils/catchSpots';
 import { placeForHomeWater } from '../utils/homeWater';
+import findCurrentSpot, { canFindCurrentSpot, currentSpotProblem } from '../utils/currentSpot';
 import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeather';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
@@ -27,10 +28,11 @@ import { announceCatches } from '../utils/catchEvents';
 // on this device — and it can be left off altogether. Or it can go up rough (migration 0056):
 // a circle a mile around, snapped to a grid before it is sent, so the crew knows the water
 // without the rock; that box starts where it was last left too. A photo that doesn't say
-// where — an iPhone keeps a picked photo's date but takes its location off, whatever its
-// picker was told — offers to place the spot on a map by hand (components/SpotPicker.js),
-// and then it is the same block, the same boxes. The photo itself is stored without any of
-// it either way.
+// where — an iPhone keeps a picked photo's date but takes its location off unless Location
+// is switched on under its picker's Options — offers where the phone is now
+// (utils/currentSpot.js; the browser asks permission) or placing the spot by hand
+// (components/SpotPicker.js), either way on the same map to check, and then it is the same
+// block, the same boxes. The photo itself is stored without any of it either way.
 //
 // A photo that says where also gets the weather: what it was doing there on the catch's date
 // (at the hour on the photo's own clock, while the date is still the photo's), looked up
@@ -58,6 +60,8 @@ export default function LogCatchModal({ onClose }) {
   }));
   // The map for placing a spot by hand, while it is open: where it starts.
   const [placing, setPlacing] = useState(null);
+  // Asking the phone where it is ('asking'), or what went wrong when it wouldn't say.
+  const [locating, setLocating] = useState({ status: 'idle', problem: '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [failures, setFailures] = useState([]);
@@ -111,6 +115,7 @@ export default function LogCatchModal({ onClose }) {
     const file = event.target.files?.[0];
     if (!file) return;
     // (The last photo's spot, and its weather, go with the last photo.)
+    setLocating({ status: 'idle', problem: '' });
     setForm((previous) => ({ ...previous, photoFile: file, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotRead: false, spotPlaced: false, spotOff: false, weatherOff: false }));
     const [takenAt, spot] = await Promise.all([extractPhotoMoment(file), extractPhotoLocation(file)]);
     // Another photo may have been picked while this one was being read.
@@ -126,6 +131,21 @@ export default function LogCatchModal({ onClose }) {
     try { places = (await listFishingPlaces?.()) || []; } catch (placesError) { places = []; }
     const place = placeForHomeWater(profile?.home_water, places) || places[0];
     setPlacing(place ? { lat: Number(place.lat), lng: Number(place.lng), zoom: 12 } : {});
+  }
+
+  // The phone's own position, for a photo that doesn't say where (utils/currentSpot.js): the
+  // browser asks the member's permission the first time. It opens the same map as placing by
+  // hand, centred there, so a fish logged back home isn't pinned to the driveway unseen.
+  async function placeHere() {
+    if (locating.status === 'asking') return;
+    setLocating({ status: 'asking', problem: '' });
+    const found = await findCurrentSpot();
+    if (!found.spot) { setLocating({ status: 'idle', problem: currentSpotProblem(found.error) }); return; }
+    setLocating({ status: 'idle', problem: '' });
+    const earlier = form.photoDate && form.photoDate !== localToday();
+    setPlacing({ ...found.spot, zoom: 16, note: earlier
+      ? "This is where you are now, and your photo is from an earlier day. Move the map to where you caught it."
+      : 'This is where you are now. Move the map if you caught it somewhere else.' });
   }
 
   const toggle = (key, id) => setPicks((previous) => (id === undefined
@@ -256,8 +276,12 @@ export default function LogCatchModal({ onClose }) {
       <label>Photo<input type="file" accept="image/*" onChange={handlePhoto} /></label>
       {form.photoFile && form.spotRead && !form.spot && <fieldset className="log-catch-spot">
         <legend>Spot caught</legend>
-        <p className="spot-note">Your photo doesn't say where it was taken. You can put the spot on a map yourself, or leave it off.</p>
-        <button type="button" className="text-link log-catch-spot-leave" onClick={openPlacing}>Place the spot on a map</button>
+        <p className="spot-note">Your photo doesn't say where it was taken. You can use where you are now, put the spot on a map yourself, or leave it off.</p>
+        <p className="log-catch-spot-links">
+          {canFindCurrentSpot() && <button type="button" className="text-link log-catch-spot-leave" onClick={placeHere} disabled={locating.status === 'asking'}>{locating.status === 'asking' ? 'Finding where you are...' : 'Use where I am now'}</button>}
+          <button type="button" className="text-link log-catch-spot-leave" onClick={openPlacing}>Place the spot on a map</button>
+        </p>
+        {locating.problem && <p className="spot-note log-catch-locate-problem" role="status">{locating.problem}</p>}
       </fieldset>}
       {form.spot && <fieldset className="log-catch-spot">
         <legend>Spot caught</legend>
@@ -283,7 +307,7 @@ export default function LogCatchModal({ onClose }) {
             </p>
           </>}
       </fieldset>}
-      {placing && <SpotPicker start={placing} onClose={() => setPlacing(null)} onPick={(spot) => { setPlacing(null); setForm((previous) => ({ ...previous, spot, spotPlaced: true, spotOff: false })); }} />}
+      {placing && <SpotPicker start={placing} note={placing.note} onClose={() => setPlacing(null)} onPick={(spot) => { setPlacing(null); setForm((previous) => ({ ...previous, spot, spotPlaced: true, spotOff: false })); }} />}
       <label>Date<input required type="date" value={form.date} onChange={(event) => setForm({ ...form, date: event.target.value, dateFromPhoto: false })} />{form.dateFromPhoto && <span className="field-hint">✓ Grabbed from the photo</span>}</label>
       {weatherKey && <fieldset className="log-catch-weather">
         <legend>Weather {weather.value ? weatherWhen(weather.value) : 'that day'}</legend>

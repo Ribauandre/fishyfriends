@@ -17,7 +17,8 @@ const ANYWHERE = { lat: 39.5, lng: -98.35, zoom: 4 };
 // thumb, where nobody can see it). "Use this spot" hands back the middle of the map.
 // `start` is { lat, lng, zoom }: the spot already placed, the member's home water, or the
 // club's first fishing place.
-export default function SpotPicker({ start, onPick, onClose }) {
+// `note` replaces the line over the map (the form says where the map was opened).
+export default function SpotPicker({ start, note, onPick, onClose }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const from = start && cleanSpot(start.lat, start.lng) ? start : ANYWHERE;
@@ -47,7 +48,7 @@ export default function SpotPicker({ start, onPick, onClose }) {
         <div><span className="eyebrow">SPOT CAUGHT</span><h2>Where was it?</h2></div>
         <button className="modal-close" type="button" onClick={onClose} aria-label="Close without placing the spot">×</button>
       </div>
-      <p className="spot-note">Move the map until the pin sits where you caught it.</p>
+      <p className="spot-note">{note || 'Move the map until the pin sits where you caught it.'}</p>
       <div className="spot-picker-frame">
         <div className="spot-map spot-picker-map" ref={containerRef} role="group" aria-label="Map to place the spot on" data-testid="spot-picker-map" />
         <span className="spot-picker-pin" aria-hidden="true">
