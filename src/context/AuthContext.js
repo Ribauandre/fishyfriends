@@ -1729,7 +1729,9 @@ export function AuthProvider({ children }) {
     return (data || []).map((row) => ({ ...row, lat: Number(row.lat), lng: Number(row.lng) }));
   }
 
-  async function addFishingPlace({ name, kind, lat, lng }) {
+  // `gaugeSiteNo`: for a river, the station number of the gauge on it, if it is one on the
+  // club's gauge list (migration 0054; the database refuses any other).
+  async function addFishingPlace({ name, kind, lat, lng, gaugeSiteNo }) {
     if (!isSupabaseConfigured || !user) return { error: new Error('Sign in before adding a place.') };
     const latitude = Number(lat);
     const longitude = Number(lng);
@@ -1738,6 +1740,7 @@ export function AuthProvider({ children }) {
       // About a hundred metres: a forecast is for miles of water, and the whole club sees this list.
       lat: Math.round(latitude * 1000) / 1000, lng: Math.round(longitude * 1000) / 1000,
       added_by: user.id, added_by_name: profile.display_name || user.email?.split('@')[0] || 'Angler',
+      ...(kind === 'river' && gaugeSiteNo ? { gauge_site_no: String(gaugeSiteNo) } : {}),
     };
     if (!row.name) return { error: new Error('Give the place a name.') };
     if (!FISHING_KINDS.has(row.kind)) return { error: new Error('Say what kind of water it is.') };
@@ -1751,6 +1754,25 @@ export function AuthProvider({ children }) {
       return { error: said };
     }
     return { error: null, place: data ? { ...data, lat: Number(data.lat), lng: Number(data.lng) } : null };
+  }
+
+  // Pair a river place with a gauge on the club's list, or (null) take the pairing off. It is
+  // the one thing about a place that can be changed, and only by whoever added the place or
+  // the admin: for anyone else the database changes nothing, and this says so.
+  async function setFishingPlaceGauge(id, siteNo) {
+    if (!isSupabaseConfigured || !user) return { error: new Error('Sign in first.') };
+    const { data, error } = await supabase.from('fishing_places').update({ gauge_site_no: siteNo ? String(siteNo) : null }).eq('id', id).select();
+    if (error) {
+      const said = error.code === '23503' ? new Error('That gauge isn\'t on the club\'s list any more.') : error.code === '23514' ? new Error('Only a river can be paired with a gauge.') : error;
+      setNotice(said.message);
+      return { error: said };
+    }
+    if (!data || data.length === 0) {
+      const refused = new Error('Only whoever added a place, or the admin, can pair it with a gauge.');
+      setNotice(refused.message);
+      return { error: refused };
+    }
+    return { error: null, place: { ...data[0], lat: Number(data[0].lat), lng: Number(data[0].lng) } };
   }
 
   async function removeFishingPlace(id) {
@@ -2386,7 +2408,7 @@ export function AuthProvider({ children }) {
     listMapMembers, inviteToWaypointMap, removeMapMember, respondToWaypointInvite, listMyWaypointInvites,
     listWaypoints, addWaypoint, importWaypoints, deleteWaypoint,
     listRiverGauges, addRiverGauge, removeRiverGauge,
-    listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches,
+    listFishingPlaces, addFishingPlace, setFishingPlaceGauge, removeFishingPlace, listCrewCatches,
     listTrips, getTrip, createTrip, updateTrip, deleteTrip,
     listTripAttendees, joinTrip, leaveTrip, removeTripAttendee,
     listTripExpenses, addTripExpense, deleteTripExpense,

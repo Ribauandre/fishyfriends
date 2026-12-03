@@ -5,6 +5,7 @@ import Forecast, { forgetForecast } from './Forecast';
 import { useAuth } from './context/AuthContext';
 import { fetchForecast, searchTowns } from './utils/fishingForecast';
 import { fetchTides, loadStations } from './utils/tides';
+import { fetchGaugeRead } from './utils/gaugeNow';
 import { localTime, makeForecast } from './test-utils/forecastFixture';
 
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
@@ -20,6 +21,9 @@ jest.mock('./utils/tides', () => ({
   loadStations: jest.fn(),
   fetchTides: jest.fn(),
 }));
+// What USGS says of a gauge is the gauges' business (utils/gaugeNow.test.js): here it answers
+// what a test tells it to.
+jest.mock('./utils/gaugeNow', () => ({ fetchGaugeRead: jest.fn() }));
 // The map is Leaflet's own business (components/PlacePicker.test.js): here it is a button to tap.
 jest.mock('./components/PlacePicker', () => function PlacePicker({ value, onPick, goTo, around }) {
   return <div data-testid="picker" data-pin={value ? `${value.lat},${value.lng}` : ''} data-goto={goTo ? `${goTo.lat},${goTo.lng}` : ''} data-around={around.length}>
@@ -92,6 +96,7 @@ const settled = () => waitFor(() => expect(summary()).toMatch(/looks best|No sta
 
 beforeEach(() => {
   forgetForecast();
+  fetchGaugeRead.mockReset().mockResolvedValue(null);
   fetchForecast.mockReset().mockImplementation(answerWith({}));
   loadStations.mockReset().mockResolvedValue(STATIONS);
   fetchTides.mockReset().mockImplementation(async (stationId, startMs) => tableFrom(startMs));
@@ -321,6 +326,79 @@ describe('a place\'s own page', () => {
     expect(screen.queryByRole('link', { name: /Weather Service/ })).toBeNull();
   });
 
+  // A river on this list can be paired with the gauge on it (migration 0054). The forecast
+  // knows the rain; the gauge knows the river.
+  describe('a river paired with its gauge', () => {
+    const GAUGES = [
+      { id: 'g1', site_no: '01396500', river: 'South Branch Raritan', place: 'near High Bridge', state: 'NJ' },
+      { id: 'g2', site_no: '01457000', river: 'Musconetcong River', place: 'near Bloomsbury', state: 'NJ' },
+    ];
+    const paired = PLACES.map((place) => (place.id === 'river' ? { ...place, gauge_site_no: '01396500' } : place));
+    const reading = { flow: { t: NOW, v: 142.4 }, temp: { t: NOW, v: 47.96 }, level: 'normal', trend: { direction: 'dropping', fast: false } };
+
+    test('says what the river is doing now, in the gauge page\'s words, and opens that gauge', async () => {
+      fetchGaugeRead.mockResolvedValue(reading);
+      await open('South Branch Raritan', makeBaseAuth({ listFishingPlaces: jest.fn(async () => paired), listRiverGauges: jest.fn(async () => GAUGES) }));
+      const read = screen.getByRole('region', { name: 'The best day' });
+      await waitFor(() => expect(read).toHaveTextContent('Its gauge near High Bridge has what it is doing now: Normal and dropping, 142 cfs, water 48.0°F.'));
+      expect(fetchGaugeRead).toHaveBeenCalledWith('01396500');
+      expect(within(read).getByRole('link', { name: /open the gauge/i })).toHaveAttribute('href', '/gauges/01396500');
+      // One sentence about the rain, not two; and the list of every gauge isn't where it sends anyone.
+      expect(read.textContent.match(/Rated on the rain/g)).toHaveLength(1);
+      expect(within(read).queryByRole('link', { name: 'The gauges' })).toBeNull();
+    });
+
+    test('a gauge USGS doesn\'t answer for still gets its link, with no reading made up', async () => {
+      fetchGaugeRead.mockRejectedValue(new Error('down'));
+      await open('South Branch Raritan', makeBaseAuth({ listFishingPlaces: jest.fn(async () => paired), listRiverGauges: jest.fn(async () => GAUGES) }));
+      const read = screen.getByRole('region', { name: 'The best day' });
+      await waitFor(() => expect(within(read).getByRole('link', { name: /open the gauge/i })).toHaveAttribute('href', '/gauges/01396500'));
+      expect(read).not.toHaveTextContent(/cfs/);
+    });
+
+    test('a pairing with a gauge the club no longer keeps is no pairing', async () => {
+      await open('South Branch Raritan', makeBaseAuth({ listFishingPlaces: jest.fn(async () => paired), listRiverGauges: jest.fn(async () => [GAUGES[1]]) }));
+      expect(within(screen.getByRole('region', { name: 'The best day' })).getByRole('link', { name: 'The gauges' })).toHaveAttribute('href', '/gauges');
+      expect(fetchGaugeRead).not.toHaveBeenCalled();
+    });
+
+    test('whoever added the river says which gauge is on it, and can take it off again', async () => {
+      fetchGaugeRead.mockResolvedValue(reading);
+      const setFishingPlaceGauge = jest.fn(async (id, siteNo) => ({ error: null, place: { ...PLACES[3], gauge_site_no: siteNo } }));
+      await open('South Branch Raritan', makeBaseAuth({ user: { id: 'kev' }, listRiverGauges: jest.fn(async () => GAUGES), setFishingPlaceGauge }));
+      const picker = await screen.findByLabelText('The gauge on this river');
+      expect(picker).toHaveValue('');
+      expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['None', 'South Branch Raritan near High Bridge', 'Musconetcong River near Bloomsbury']);
+      fireEvent.change(picker, { target: { value: '01396500' } });
+      await waitFor(() => expect(setFishingPlaceGauge).toHaveBeenCalledWith('river', '01396500'));
+      await waitFor(() => expect(screen.getByRole('link', { name: /open the gauge/i })).toHaveAttribute('href', '/gauges/01396500'));
+      expect(screen.getByLabelText('The gauge on this river')).toHaveValue('01396500');
+
+      fireEvent.change(screen.getByLabelText('The gauge on this river'), { target: { value: '' } });
+      await waitFor(() => expect(setFishingPlaceGauge).toHaveBeenLastCalledWith('river', null));
+      await waitFor(() => expect(screen.queryByRole('link', { name: /open the gauge/i })).toBeNull());
+    });
+
+    test('nobody else is offered the choice (the admin is), and a place that isn\'t a river has none to make', async () => {
+      const member = await open('South Branch Raritan', makeBaseAuth({ listRiverGauges: jest.fn(async () => GAUGES) }));
+      expect(screen.queryByLabelText('The gauge on this river')).toBeNull();
+      member.unmount();
+      const admin = await open('South Branch Raritan', makeBaseAuth({ isAdmin: true, listRiverGauges: jest.fn(async () => GAUGES) }));
+      expect(await screen.findByLabelText('The gauge on this river')).toBeInTheDocument();
+      admin.unmount();
+      await open('Sandy Hook', makeBaseAuth({ isAdmin: true, listRiverGauges: jest.fn(async () => GAUGES) }));
+      expect(screen.queryByLabelText('The gauge on this river')).toBeNull();
+    });
+
+    test('a pairing the database refuses is said, and nothing changes', async () => {
+      const setFishingPlaceGauge = jest.fn(async () => ({ error: new Error('That gauge isn\'t on the club\'s list any more.') }));
+      await open('South Branch Raritan', makeBaseAuth({ user: { id: 'kev' }, listRiverGauges: jest.fn(async () => GAUGES), setFishingPlaceGauge }));
+      fireEvent.change(await screen.findByLabelText('The gauge on this river'), { target: { value: '01457000' } });
+      expect(await screen.findByText('That gauge isn\'t on the club\'s list any more.')).toBeInTheDocument();
+      expect(screen.getByLabelText('The gauge on this river')).toHaveValue('');
+    });
+  });
+
   test('the fish usually around, each with its art, where to look, and what the crew has logged', async () => {
     const auth = makeBaseAuth({ listCrewCatches: jest.fn(async () => [{ userId: 'a', species: 'Striped Bass', day: '2026-11-28', source: 'fish_year' }, { userId: 'b', species: 'Striped Bass', day: '2026-12-01', source: 'trip' }]) });
     await open('Sandy Hook', auth);
@@ -398,6 +476,31 @@ describe('adding a place', () => {
     expect(within(form()).getByRole('alert')).toHaveTextContent('Put the pin on the map where the place is.');
     expect(auth.addFishingPlace).not.toHaveBeenCalled();
     expect(within(form()).getByLabelText('What to call it')).toHaveAttribute('maxLength', '80');
+  });
+
+  test('a new river can be given its gauge as it is added; no other kind of water is asked', async () => {
+    const gauges = [{ id: 'g1', site_no: '01443500', river: 'Paulins Kill', place: 'at Blairstown', state: 'NJ' }];
+    const { auth } = await openForm(makeBaseAuth({ listRiverGauges: jest.fn(async () => gauges) }));
+    fireEvent.change(within(form()).getByLabelText('What to call it'), { target: { value: 'Paulins Kill' } });
+    fireEvent.click(within(form()).getByRole('radio', { name: /^Surf/ }));
+    expect(within(form()).queryByLabelText(/the gauge on it/i)).toBeNull();
+    fireEvent.click(within(form()).getByRole('radio', { name: /^River/ }));
+    fireEvent.change(within(form()).getByLabelText(/the gauge on it/i), { target: { value: '01443500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'tap the map' }));
+    fireEvent.click(within(form()).getByRole('button', { name: /add to the club's list/i }));
+    await waitFor(() => expect(auth.addFishingPlace).toHaveBeenCalledWith({ name: 'Paulins Kill', kind: 'river', lat: 40.10349, lng: -74.03266, gaugeSiteNo: '01443500' }));
+  });
+
+  test('a gauge picked for a river is not sent if the place turns out to be a lake', async () => {
+    const gauges = [{ id: 'g1', site_no: '01443500', river: 'Paulins Kill', place: 'at Blairstown', state: 'NJ' }];
+    const { auth } = await openForm(makeBaseAuth({ listRiverGauges: jest.fn(async () => gauges) }));
+    fireEvent.change(within(form()).getByLabelText('What to call it'), { target: { value: 'Swartswood' } });
+    fireEvent.click(within(form()).getByRole('radio', { name: /^River/ }));
+    fireEvent.change(within(form()).getByLabelText(/the gauge on it/i), { target: { value: '01443500' } });
+    fireEvent.click(within(form()).getByRole('radio', { name: /^Lake/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'tap the map' }));
+    fireEvent.click(within(form()).getByRole('button', { name: /add to the club's list/i }));
+    await waitFor(() => expect(auth.addFishingPlace).toHaveBeenCalledWith({ name: 'Swartswood', kind: 'lake', lat: 40.10349, lng: -74.03266 }));
   });
 
   test('the five kinds of water are offered with what each means', async () => {

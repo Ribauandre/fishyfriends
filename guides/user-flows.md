@@ -127,14 +127,14 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 23. Decide whether a river is worth the drive
 - **Starts:** Water → Gauges: a sentence on how the rivers are running, then a row per river (level against normal, direction, flow, temperature).
-- **Steps:** filter by level → tap a river → the read in a few words, how to fish it, and a chart (3 days; 7, 30, a year or a custom range against last year and normal).
+- **Steps:** filter by level → tap a river → the read in a few words, how to fish it, and a chart (3 days; 7, 30, a year or a custom range against last year and normal). A river that is also on the forecast list has a line over the read with the week's best day there, which opens its forecast (use case 24).
 - **The club's list:** "Add a gauge" → state, search → add; whoever added one, or the admin, can remove it.
 
 ### 24. Pick a day to fish this week
 - **Starts:** Water (Forecast is its first page): the week in a sentence, the fish usually around, what the crew logged lately, the moon, then a row per place with seven bars. Also Home's line about your home water: the weather right now, opening this list; or, when your home water is one of the club's places, today's verdict there ("Good all day: light wind and dry"), opening that place.
 - **Steps:** filter salt or fresh → tap a place → its best day, each day's wind, waves, rain and air, and for salt water the tides at a station near it (which one can be changed).
 - **The club's list:** "Add a place" → name, kind of water, a tap on the map or a town search; whoever added one, or the admin, can remove it.
-- **Two lists of waters:** a river can be on this list and on the gauges' list, added separately; a river's forecast page sends its reader to Gauges, the list and not that river.
+- **Two lists of waters, tied where they meet:** a river can be on this list and on the gauges' list. Paired (when it is added, or afterwards by whoever added it or the admin: "The gauge on this river"), its forecast page says what its gauge reads now and opens that gauge, and the gauge's page says which day to go and opens the forecast. An unpaired river's page still points at the gauges list.
 
 ## You
 
@@ -189,7 +189,7 @@ All of it starts the same way: Profile → "Club admin" (shown to the admin only
 | Payment details | Profile (Account) only | the avatar → Account; a trip, when you are owed |
 | Your name, home water, password | Profile (Account) | the avatar → Account; Home's rows |
 | A trip's money, packing and catches | the trip's one page | Plan → Trips → the trip, then the three links under its title (`#expenses`, `#packing`, `#catches`) |
-| A river | Gauges; and Forecast, if also added there | Water |
+| A river | Gauges; and Forecast, if also added there (each links the other once paired) | Water |
 | The week's weather | Forecast | Water; Home's line |
 | The admin page | `/admin` | Profile; Home's rows |
 | Year of Fish | its own screen | Home, December and January |

@@ -2503,6 +2503,58 @@ describe('the club\'s fishing places (the forecast page\'s list)', () => {
     expect(response.error.message).toBe('Only whoever added a place, or the admin, can remove it.');
   });
 
+  // A river on the list can name the gauge on it (migration 0054).
+  describe('a river and its gauge', () => {
+    const written = (method) => {
+      const calls = __mock.current.from.mock.results.filter((entry, index) => __mock.current.fromCalls[index] === 'fishing_places' && entry.value[method].mock.calls.length);
+      return calls[calls.length - 1].value;
+    };
+
+    test('a river is added with its gauge; any other water is added without, whatever was sent', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fishing_places', { data: { id: 'p1', name: 'Paulins Kill', kind: 'river', lat: '41', lng: '-74.9', gauge_site_no: '01443500' }, error: null });
+      await result.current.addFishingPlace({ name: 'Paulins Kill', kind: 'river', lat: 41, lng: -74.9, gaugeSiteNo: '01443500' });
+      expect(written('insert').insert.mock.calls[0][0]).toMatchObject({ kind: 'river', gauge_site_no: '01443500' });
+
+      await result.current.addFishingPlace({ name: 'Swartswood', kind: 'lake', lat: 41, lng: -74.8, gaugeSiteNo: '01443500' });
+      expect(written('insert').insert.mock.calls[0][0]).not.toHaveProperty('gauge_site_no');
+      await result.current.addFishingPlace({ name: 'Flat Brook', kind: 'river', lat: 41, lng: -74.8 });
+      expect(written('insert').insert.mock.calls[0][0]).not.toHaveProperty('gauge_site_no');
+    });
+
+    test('pairing a place sets the one column, and hands back the place with its numbers as numbers', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fishing_places', { data: [{ id: 'p1', name: 'Paulins Kill', kind: 'river', lat: '41.000', lng: '-74.900', gauge_site_no: '01443500' }], error: null });
+      const response = await result.current.setFishingPlaceGauge('p1', '01443500');
+      expect(response).toEqual({ error: null, place: { id: 'p1', name: 'Paulins Kill', kind: 'river', lat: 41, lng: -74.9, gauge_site_no: '01443500' } });
+      const builder = written('update');
+      expect(builder.update).toHaveBeenCalledWith({ gauge_site_no: '01443500' });
+      expect(builder.eq).toHaveBeenCalledWith('id', 'p1');
+    });
+
+    test('taking the pairing off writes nothing in its place', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fishing_places', { data: [{ id: 'p1', lat: '41', lng: '-74.9', gauge_site_no: null }], error: null });
+      await result.current.setFishingPlaceGauge('p1', '');
+      expect(written('update').update).toHaveBeenCalledWith({ gauge_site_no: null });
+    });
+
+    test('a place that is somebody else\'s is left as it was, and the caller is told who can', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fishing_places', { data: [], error: null });
+      const response = await result.current.setFishingPlaceGauge('p1', '01443500');
+      expect(response.error.message).toBe('Only whoever added a place, or the admin, can pair it with a gauge.');
+    });
+
+    test('what the database refuses is said in plain words', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fishing_places', { data: null, error: { code: '23503', message: 'violates foreign key constraint' } });
+      expect((await result.current.setFishingPlaceGauge('p1', '09999999')).error.message).toBe('That gauge isn\'t on the club\'s list any more.');
+      __mock.setResponse('fishing_places', { data: null, error: { code: '23514', message: 'violates check constraint' } });
+      expect((await result.current.setFishingPlaceGauge('p1', '01443500')).error.message).toBe('Only a river can be paired with a gauge.');
+    });
+  });
+
   test('the crew\'s catches since a day are read from the four tables a catch is logged to, a row each', async () => {
     const result = await setupSignedIn();
     __mock.setResponse('fish_year_catches', { data: [{ user_id: 'a', species: 'Striped Bass', caught_at: '2026-11-28' }], error: null });

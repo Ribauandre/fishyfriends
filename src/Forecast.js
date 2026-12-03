@@ -11,6 +11,9 @@ import { moonOfDay } from './utils/moonPhases';
 import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStart, fetchTides, laterText, loadStations, nearStations, recallStation, rememberStation, spanText, stationFor, tidesOfDay, tidesText } from './utils/tides';
 import { CREW_LOG_DAYS, SEASON_SOURCES, crewCatches, foldCrewRows, inCalendar, monthName, monthOf, speciesForPlace } from './utils/fishingSeasons';
 import { OUT_ARROW } from './utils/glyphs';
+import { METRICS as GAUGE_METRICS, formatReading } from './utils/riverGauges';
+import { readTitle } from './utils/riverRead';
+import { fetchGaugeRead } from './utils/gaugeNow';
 
 // The forecast page (Water > Forecast): "what day would be best to go fishing this week?",
 // asked of every water on the club's list at once. Two pages under one route, like the
@@ -155,10 +158,11 @@ function Sources() {
 
 // A new place for the club's list: a name, the kind of water, and a pin put on the map by
 // hand (a search only knows towns, so it is there to move the map, not to choose the place).
-function AddPlace({ places, onAdd }) {
+function AddPlace({ places, gauges = [], onAdd }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState('');
+  const [gauge, setGauge] = useState('');
   const [pin, setPin] = useState(null);
   const [term, setTerm] = useState('');
   const [towns, setTowns] = useState(null);
@@ -166,7 +170,7 @@ function AddPlace({ places, onAdd }) {
   const [phase, setPhase] = useState('idle');
   const [problem, setProblem] = useState('');
 
-  function reset() { setName(''); setKind(''); setPin(null); setTerm(''); setTowns(null); setGoTo(null); setProblem(''); setPhase('idle'); }
+  function reset() { setName(''); setKind(''); setGauge(''); setPin(null); setTerm(''); setTowns(null); setGoTo(null); setProblem(''); setPhase('idle'); }
 
   async function search(event) {
     event.preventDefault();
@@ -182,7 +186,7 @@ function AddPlace({ places, onAdd }) {
     if (!kind) { setProblem('Say what kind of water it is.'); return; }
     if (!pin) { setProblem('Put the pin on the map where the place is.'); return; }
     setPhase('saving'); setProblem('');
-    const result = await onAdd({ name, kind, lat: pin.lat, lng: pin.lng });
+    const result = await onAdd({ name, kind, lat: pin.lat, lng: pin.lng, ...(kind === 'river' && gauge ? { gaugeSiteNo: gauge } : {}) });
     if (result?.error) { setPhase('idle'); setProblem(result.error.message || 'That didn\'t go through. Try again.'); return; }
     reset(); setOpen(false);
   }
@@ -201,6 +205,13 @@ function AddPlace({ places, onAdd }) {
           <span><strong>{option.label}</strong><em>{option.blurb}</em></span>
         </label>)}
       </fieldset>
+      {kind === 'river' && gauges.length > 0 && <label className="forecast-add-name">The gauge on it, if the club keeps one
+        <select value={gauge} onChange={(event) => setGauge(event.target.value)}>
+          <option value="">None</option>
+          {gauges.map((one) => <option key={one.site_no} value={one.site_no}>{`${one.river} ${one.place || ''}`.trim()}</option>)}
+        </select>
+        <span className="field-hint">Its page will say what the river is doing now, and the gauge's page which day to go.</span>
+      </label>}
       <div className="forecast-where">
         <span className="forecast-where-label">Where it is</span>
         <p className="month-empty">Tap the map on the water. To get the map there first, look up a town or a ZIP code.</p>
@@ -338,8 +349,27 @@ function TideStation({ tide, bay }) {
   </div>;
 }
 
+// What a river is doing now, on its forecast page: the forecast only knows the rain, and the
+// gauge the place is paired with knows the river. Read the way the gauges page reads it, in
+// the same few words, and a tap opens that gauge. While it is on its way, or if USGS doesn't
+// answer, the link is still there.
+function GaugeNow({ gauge }) {
+  const [read, setRead] = useState(undefined);
+  useEffect(() => {
+    let live = true;
+    setRead(undefined);
+    fetchGaugeRead(gauge.site_no).then((found) => { if (live) setRead(found || null); }, () => { if (live) setRead(null); });
+    return () => { live = false; };
+  }, [gauge.site_no]);
+  return <p className="gauge-story forecast-gauge">
+    Rated on the rain, which is all a forecast knows of a river. Its gauge{gauge.place ? ` ${gauge.place}` : ''} has what it is doing now
+    {read?.flow ? <>: <strong>{readTitle(read)}</strong>, {formatReading(read.flow.v, GAUGE_METRICS.flow)} cfs{read.temp ? `, water ${formatReading(read.temp.v, GAUGE_METRICS.temp)}°F` : ''}. </> : '. '}
+    <Link to={`/gauges/${gauge.site_no}`}>Open the gauge <span aria-hidden="true">→</span></Link>
+  </p>;
+}
+
 // A place's own page: the best day, the week a day to a line, and the fish.
-function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, canRemove, headingRef, fetchImpl, onBack, onRefresh, onRemove }) {
+function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, canRemove, gauges = [], headingRef, fetchImpl, onBack, onRefresh, onRemove, onPair }) {
   const tide = useTides(place, week, fetchImpl);
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -347,6 +377,15 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
   const kind = kindOf(place.kind);
   const best = week?.best || null;
   const today = week?.today || '';
+  // A river's gauge: the one the place is paired with, if the club still keeps it.
+  const gauge = place.gauge_site_no ? gauges.find((one) => one.site_no === place.gauge_site_no) || null : null;
+  const [pairing, setPairing] = useState(false);
+  async function choose(siteNo) {
+    setPairing(true); setRefused('');
+    const result = await onPair(place, siteNo);
+    setPairing(false);
+    if (result?.error) setRefused(result.error.message);
+  }
   const inUs = place.lat > 24 && place.lat < 50 && place.lng > -125 && place.lng < -66;
   const moons = useMemo(() => (week ? moonsOf(week.days.map((day) => day.day), week.offset) : []), [week]);
   const moonLine = moonText(moons, today, { salt: kind.salt });
@@ -381,7 +420,8 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
         </>}
         {week && seaFailed && kind.waves && <p className="gauge-story">The wave forecast couldn't be read just now, so this is the wind and the rain alone.</p>}
         {week && kind.afloat && <p className="gauge-story">Rated for a small boat or a kayak. From the bank you can fish through more wind than this allows.</p>}
-        {week && kind.rises && <p className="gauge-story">Rated on the rain, which is all a forecast knows of a river. <Link to="/gauges">The gauges</Link> have what it is doing now.</p>}
+        {week && kind.rises && !gauge && <p className="gauge-story">Rated on the rain, which is all a forecast knows of a river. <Link to="/gauges">The gauges</Link> have what it is doing now.</p>}
+        {kind.rises && gauge && <GaugeNow gauge={gauge} />}
       </section>
 
       <section className="gauge-chart-card forecast-days" aria-label="The week, day by day">
@@ -416,6 +456,14 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
       <Around place={place} month={monthOf(today || localDay(at || Date.now()))} logged={logged} />
     </div>
 
+    {/* Which gauge is on this river: whoever added the place, or the admin, says. */}
+    {kind.rises && canRemove && gauges.length > 0 && <label className="forecast-pair">The gauge on this river
+      <select value={gauge ? gauge.site_no : ''} disabled={pairing} onChange={(event) => choose(event.target.value)}>
+        <option value="">None</option>
+        {gauges.map((one) => <option key={one.site_no} value={one.site_no}>{`${one.river} ${one.place || ''}`.trim()}</option>)}
+      </select>
+    </label>}
+
     <footer className="gauge-view-foot">
       {back}
       <span className="gauge-view-foot-note">
@@ -431,7 +479,7 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
 }
 
 export default function Forecast({ clock = Date.now, fetchImpl }) {
-  const { user, isAdmin, listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches } = useAuth();
+  const { user, isAdmin, listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches, listRiverGauges, setFishingPlaceGauge } = useAuth();
   const { placeId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -445,7 +493,9 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
   // The provider hands out new functions on every render: read through a ref, so asking for
   // the list once doesn't turn into asking for it every time anything changes.
   const provider = useRef({});
-  provider.current = { listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches };
+  provider.current = { listFishingPlaces, addFishingPlace, removeFishingPlace, listCrewCatches, listRiverGauges, setFishingPlaceGauge };
+  // The club's river gauges: a river on this list can be paired with the gauge on it.
+  const [gauges, setGauges] = useState([]);
   const heading = useRef(null);
   const listScroll = useRef(0);
   const opened = useRef(null);
@@ -455,6 +505,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
     provider.current.listFishingPlaces().then((rows) => { if (live) setPlaces(rows || []); });
     // What the crew has been catching: a nicety, and never the reason the page fails.
     Promise.resolve(provider.current.listCrewCatches(dayPlus(localDay(clock()), -CREW_LOG_DAYS))).then((rows) => { if (live) setFish(foldCrewRows(rows)); }).catch(() => {});
+    Promise.resolve(provider.current.listRiverGauges ? provider.current.listRiverGauges() : []).then((rows) => { if (live) setGauges(rows || []); }).catch(() => {});
     return () => { live = false; };
   }, [clock]);
 
@@ -517,6 +568,12 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
     return result;
   }
 
+  async function pair(place, siteNo) {
+    const result = await provider.current.setFishingPlaceGauge(place.id, siteNo || null);
+    if (!result.error && result.place) setPlaces((list) => (list || []).map((one) => (one.id === place.id ? result.place : one)));
+    return result;
+  }
+
   async function remove(place) {
     const result = await provider.current.removeFishingPlace(place.id);
     if (result.error) return result;
@@ -537,6 +594,7 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
       {problem && <p className="form-error gauge-problem" role="alert">{problem}</p>}
       <PlaceView key={selected.id} place={selected} week={read?.week || null} waiting={busy || (!forecast && !lost)} lost={lost} seaFailed={Boolean(forecast?.seaFailed)} at={forecast?.at || 0} logged={logged}
         busy={busy} canRemove={Boolean(isAdmin || (selected.added_by && selected.added_by === user?.id))} headingRef={heading} fetchImpl={fetchImpl}
+        gauges={gauges} onPair={pair}
         onBack={back} onRefresh={() => load(places, { force: true })} onRemove={remove} />
     </main>;
   }
@@ -601,6 +659,6 @@ export default function Forecast({ clock = Date.now, fetchImpl }) {
       <Sources />
     </>}
 
-    {places !== null && <AddPlace places={places} onAdd={add} />}
+    {places !== null && <AddPlace places={places} gauges={gauges} onAdd={add} />}
   </main>;
 }

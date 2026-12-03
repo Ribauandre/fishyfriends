@@ -290,6 +290,31 @@ add(KEV, 'cannot add more places in a day than one account may', `insert into pu
 add('postgres', 'a member-added place follows the club\'s own in the list', `select 1 from public.fishing_places where name = 'Manasquan Inlet' and position > (select max(position) from public.fishing_places where added_by is null)`, rows(1));
 add('postgres', 'running the migration\'s starting list again brings nothing back', `delete from public.fishing_places where name = 'Sandy Hook'; insert into public.fishing_places (name, kind, lat, lng, position) select 'Sandy Hook', 'surf', 40.450, -73.985, 1 where not exists (select 1 from public.fishing_places); select 1 from public.fishing_places where name = 'Sandy Hook'`, rows(0));
 
+// --- A river place and its gauge (0054) -----------------------------------------------------
+// A river on the forecast list can name the gauge on it. That is the one thing about a place
+// that can be changed after it is added, by the people who could remove it, and it can only
+// name a gauge the club keeps.
+const river = (who, name, gauge, { kind = 'river' } = {}) => `insert into public.fishing_places (name, kind, lat, lng, added_by, added_by_name, gauge_site_no) values ('${name}', '${kind}', 40.9, -74.9, '${who}', 'Somebody Else', ${gauge ? `'${gauge}'` : 'null'})`;
+const pair = (name, gauge) => `update public.fishing_places set gauge_site_no = ${gauge ? `'${gauge}'` : 'null'} where name = '${name}' returning coalesce(gauge_site_no, 'none')`;
+add('postgres', 'the two rivers the forecast list started with are paired with the gauges of the same name', `select count(*) as n from public.fishing_places p join public.river_gauges g on g.site_no = p.gauge_site_no where p.added_by is null and p.kind = 'river' and lower(p.name) = lower(g.river)`, { value: '2' });
+add('postgres', 'and nothing that isn\'t a river has one', `select count(*) as n from public.fishing_places where gauge_site_no is not null and kind <> 'river'`, { value: '0' });
+add('postgres', 'the pairing is the one thing about a place a member can change', `select column_name from information_schema.role_column_grants where table_schema = 'public' and table_name = 'fishing_places' and privilege_type = 'UPDATE' and grantee in ('authenticated', 'anon', 'PUBLIC') and column_name <> 'gauge_site_no'`, rows(0));
+add(KEV, 'adds a river with its gauge', `${river(KEV, 'Paulins Kill', '01443500')} returning gauge_site_no`, { value: '01443500' }, { keep: true });
+add(KEV, 'cannot pair a river with a gauge the club doesn\'t keep', river(KEV, 'Flat Brook', '09999999'), { error: '23503' });
+add(KEV, 'cannot hang a gauge on a beach', river(KEV, 'Spring Lake', '01443500', { kind: 'surf' }), { error: '23514' });
+add(NEWBIE, 'someone waiting cannot add a river, gauge or no gauge', river(NEWBIE, 'Flat Brook', '01443500'), DENIED);
+add(KEV, 'changes which gauge his river is paired with', pair('Paulins Kill', '01380450'), { value: '01380450' });
+add(KEV, 'and takes the pairing off', pair('Paulins Kill', null), { value: 'none' });
+add(KEV, 'cannot pair it with a gauge the club doesn\'t keep', pair('Paulins Kill', '09999999'), { error: '23503' });
+add(MIA, 'cannot change the pairing of the river Kev added', pair('Paulins Kill', null), rows(0));
+add(KEV, 'cannot change the pairing of a river the club started with', pair('Musconetcong River', null), rows(0));
+add(ADMIN, 'the admin can pair any river', pair('Musconetcong River', '01380450'), { value: '01380450' });
+add(NEWBIE, 'someone waiting cannot', pair('Paulins Kill', null), rows(0));
+add(GONE, 'nor someone removed from the club', pair('Paulins Kill', null), rows(0));
+add(KEV, 'still cannot rename his river while he is at it', `update public.fishing_places set gauge_site_no = null, name = 'Mine' where name = 'Paulins Kill'`, DENIED);
+add(KEV, 'cannot make his paired river a lake by adding it again as one', river(KEV, 'Paulins Kill', '01443500', { kind: 'lake' }), { error: '23514' });
+add(ADMIN, 'a gauge taken off the club\'s list takes the pairing with it, and leaves the river on its list', `delete from public.river_gauges where site_no = '01443500'; select coalesce(gauge_site_no, 'none') from public.fishing_places where name = 'Paulins Kill'`, { value: 'none' });
+
 // --- Spot caught (0050): where a catch was landed, read off its photo. Shared with the club
 // unless its poster keeps it private; then it is theirs alone, the admin not excepted ----------
 // (asNobody and backAs are below, with the limits: a case that needs something set up first

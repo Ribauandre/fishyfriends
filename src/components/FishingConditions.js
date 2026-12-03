@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { geocodePlace, fetchConditions, skyLabel, compassDirection } from '../utils/fishingConditions';
 import { placeForHomeWater } from '../utils/homeWater';
+import { forgetPlaceWeeks, readPlaceWeek } from '../utils/placeWeek';
 
 const GEOCODE_CACHE_KEY = 'fishyfriends:conditions-geocode';
 
@@ -23,27 +24,8 @@ function writeGeocodeCache(place, location) {
   } catch { /* private mode */ }
 }
 
-// A club place's forecast is kept for the visit, as the forecast page keeps its own: Home is
-// come back to a dozen times a visit and the answer is good for an hour.
-const kept = new Map();
-const FRESH_FOR = 60 * 60 * 1000;
-
-// How the day looks at one of the club's places, by the forecast page's own rules (and its own
-// code, loaded only when a home water turns out to be one of them): the first day of the place's
-// week there is still daylight to fish in.
-async function readToday(place, now = Date.now()) {
-  const held = kept.get(place.id);
-  if (held && now - held.at < FRESH_FOR) return held.read;
-  const [{ fetchForecast }, { readWeek, dayText, dayName }] = await Promise.all([import('../utils/fishingForecast'), import('../utils/fishingWeek')]);
-  const { byPlace } = await fetchForecast([place], { now });
-  const week = readWeek(place, byPlace.get(place.id), { now });
-  const day = week?.days?.[0];
-  const read = day?.level ? { when: dayName(day.day, week.today), text: dayText(day), level: day.level } : null;
-  if (read) kept.set(place.id, { at: now, read });
-  return read;
-}
-
-export function forgetConditions() { kept.clear(); }
+// (The tests start each case with nothing kept.)
+export const forgetConditions = forgetPlaceWeeks;
 
 // Silent by design: home_water is freeform text ("the pond behind my house") that often
 // won't geocode, and this is a nice-to-have on the dashboard, not something worth an error
@@ -66,7 +48,7 @@ export default function FishingConditions() {
       const places = listFishingPlaces ? await listFishingPlaces().catch(() => []) : [];
       const mine = placeForHomeWater(homeWater, places);
       if (mine) {
-        const read = await readToday(mine).catch(() => null);
+        const read = await readPlaceWeek(mine).then((week) => week?.today || null).catch(() => null);
         if (!active) return;
         setPlace(mine);
         if (read) { setToday(read); return; }
