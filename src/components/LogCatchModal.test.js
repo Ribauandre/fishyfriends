@@ -432,14 +432,17 @@ describe('a photo that says where it was taken', () => {
     expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
   });
 
-  test('a photo that doesn\'t say where offers nothing, and nothing is sent', async () => {
+  test('a photo that doesn\'t say where offers to place the spot by hand, and sends nothing unless it is', async () => {
     const auth = makeAuth();
     useAuth.mockReturnValue(auth);
     renderModal();
     await pickPhoto(photoNowhere());
     // (The date still comes off it, which is how we know it has been read.)
     await waitFor(() => expect(screen.getByText(/grabbed from the photo/i)).toBeInTheDocument());
-    expect(screen.queryByRole('group', { name: 'Spot caught' })).not.toBeInTheDocument();
+    const offer = await spotBlock();
+    expect(within(offer).getByText(/your photo doesn't say where it was taken/i)).toBeInTheDocument();
+    expect(within(offer).getByRole('button', { name: 'Place the spot on a map' })).toBeInTheDocument();
+    expect(within(offer).queryByRole('group', { name: /map of/i })).not.toBeInTheDocument();
 
     await fillCatch();
     await submit();
@@ -470,7 +473,56 @@ describe('a photo that says where it was taken', () => {
     expect(screen.queryByText('40.46120° N, 73.99770° W')).not.toBeInTheDocument();
 
     await pickPhoto(photoNowhere());
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Spot caught' })).not.toBeInTheDocument());
+    await waitFor(async () => expect(within(await spotBlock()).getByRole('button', { name: 'Place the spot on a map' })).toBeInTheDocument());
+    expect(screen.queryByText('41.07120° N, 71.85710° W')).not.toBeInTheDocument();
+  });
+
+  test('placed by hand: the map opens on the home water, the pin is where the map is left, and the same boxes apply', async () => {
+    const places = [{ id: 'p1', name: 'Barnegat Bay', lat: 39.8, lng: -74.1 }, { id: 'p2', name: 'Raritan Bay', lat: 40.48, lng: -74.2 }];
+    const auth = makeAuth({ profile: { home_water: 'raritan bay' }, listFishingPlaces: jest.fn().mockResolvedValue(places) });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoNowhere());
+    await userEvent.click(within(await spotBlock()).getByRole('button', { name: 'Place the spot on a map' }));
+    const picker = await screen.findByRole('dialog', { name: 'Place the spot caught' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Use this spot' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Place the spot caught' })).not.toBeInTheDocument());
+
+    const block = await spotBlock();
+    expect(within(block).getByText('40.48000° N, 74.20000° W')).toBeInTheDocument();
+    expect(within(block).getByText(/you placed this pin\. the crew will see this spot on your catch\./i)).toBeInTheDocument();
+    await userEvent.click(within(block).getByRole('checkbox', { name: /only show the rough area/i }));
+    expect(within(block).getByRole('button', { name: 'Move the pin' })).toBeInTheDocument();
+
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: { lat: 40.48, lng: -74.2, isPrivate: false, isRough: true } }));
+  });
+
+  test('closing the map without using it places nothing', async () => {
+    const auth = makeAuth({ listFishingPlaces: jest.fn().mockResolvedValue([]) });
+    useAuth.mockReturnValue(auth);
+    renderModal();
+    await pickPhoto(photoNowhere());
+    await userEvent.click(within(await spotBlock()).getByRole('button', { name: 'Place the spot on a map' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Place the spot caught' })).getByRole('button', { name: 'Cancel' }));
+    expect(within(await spotBlock()).getByRole('button', { name: 'Place the spot on a map' })).toBeInTheDocument();
+    await fillCatch();
+    await submit();
+    await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(auth.logFishYearCatch).toHaveBeenCalledWith(expect.objectContaining({ spot: null }));
+  });
+
+  test('a spot read off the photo can be moved too', async () => {
+    useAuth.mockReturnValue(makeAuth());
+    renderModal();
+    await pickPhoto(photoAt(40.4612, -73.9977));
+    await userEvent.click(within(await spotBlock()).getByRole('button', { name: 'Not right? Move the pin' }));
+    const picker = await screen.findByRole('dialog', { name: 'Place the spot caught' });
+    await userEvent.click(within(picker).getByRole('button', { name: 'Use this spot' }));
+    expect(within(await spotBlock()).getByText(/you placed this pin/i)).toBeInTheDocument();
+    expect(within(await spotBlock()).getByText('40.46120° N, 73.99770° W')).toBeInTheDocument();
   });
 
   test('a retry after one place failed sends the same spot to what is left', async () => {
