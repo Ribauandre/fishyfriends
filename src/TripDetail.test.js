@@ -514,6 +514,43 @@ describe('trip catches', () => {
     expect(await screen.findByText('Bluefish · 22"')).toBeInTheDocument();
   });
 
+  test('a fish just logged can be taken straight back, and is off the trip\'s list again', async () => {
+    const logTripCatch = jest.fn().mockResolvedValue({ error: null, tripCatch: { id: 'c1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 22, created_at: '2026-10-10T10:00:00Z' } });
+    const deleteTripCatch = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue(makeBaseAuth({
+      getTrip: jest.fn().mockResolvedValue(started), logTripCatch, deleteTripCatch,
+      personalBests: [], listTournaments: jest.fn().mockResolvedValue([]),
+      listTrips: jest.fn().mockResolvedValue([{ ...started, attendees: [andre, kevin] }]),
+    }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /log a fish/i }));
+    await userEvent.type(screen.getByRole('combobox'), 'Bluefish');
+    await userEvent.click(screen.getByRole('option', { name: 'Bluefish' }));
+    await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
+    const done = await screen.findByRole('dialog', { name: /catch logged/i });
+    expect(document.querySelectorAll('.trip-catch-grid li')).toHaveLength(1);
+
+    await userEvent.click(within(done).getByRole('button', { name: 'Undo' }));
+    await screen.findByRole('dialog', { name: /log a catch/i });
+    expect(deleteTripCatch).toHaveBeenCalledWith('c1');
+    expect(document.querySelector('.trip-catch-grid')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /montauk run/i })).toBeChecked();
+  });
+
+  test('the organiser taking down someone else\'s catch takes down only that one: nothing else of theirs is looked for', async () => {
+    const listFishPlaces = jest.fn().mockResolvedValue([{ kind: 'personalBest', id: 'pb-1', label: 'Personal bests' }]);
+    const deleteTripCatch = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue(makeBaseAuth({
+      user: { id: 'andre' }, getTrip: jest.fn().mockResolvedValue(started), deleteTripCatch, listFishPlaces, removeFishPlace: jest.fn(),
+      listTripCatches: jest.fn().mockResolvedValue([{ id: 'c1', trip_id: 'trip-1', user_id: 'kevin', angler_name: 'Kevin', species: 'Bluefish', length_in: 24, caught_at: '2026-10-11', fish_id: 'fish-1' }]),
+    }));
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: /delete kevin's bluefish/i }));
+    await waitFor(() => expect(deleteTripCatch).toHaveBeenCalledWith('c1'));
+    expect(listFishPlaces).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: /delete this catch/i })).toBeNull();
+  });
+
   test('someone not on the trip sees the recap but cannot log', async () => {
     useAuth.mockReturnValue(makeBaseAuth({
       user: { id: 'sam' },

@@ -51,3 +51,24 @@ describe('checkCatch', () => {
     expect(checkCatch({ species: 'Carp', picks: { ...none, fishYear: true }, weight: '-2' }).error).toMatch(/Weight/);
   });
 });
+
+describe('newFishId', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const { newFishId } = require('./catchDestinations');
+
+  test('is a random UUID, a new one every time', () => {
+    const ids = Array.from({ length: 50 }, () => newFishId());
+    ids.forEach((id) => expect(id).toMatch(UUID));
+    expect(new Set(ids).size).toBe(50);
+  });
+
+  test('is still one on a browser with no randomUUID of its own (an older Safari)', () => {
+    const real = global.crypto;
+    Object.defineProperty(global, 'crypto', { configurable: true, value: { getRandomValues: (bytes) => { for (let index = 0; index < bytes.length; index += 1) bytes[index] = (index * 37 + 11) % 256; return bytes; } } });
+    try {
+      expect(newFishId()).toMatch(UUID);
+    } finally {
+      Object.defineProperty(global, 'crypto', { configurable: true, value: real });
+    }
+  });
+});

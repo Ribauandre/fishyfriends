@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import LogCatchModal from './components/LogCatchModal';
+import { useFishRemoval } from './components/FishRemoval';
 import { localToday } from './components/TripFormModal';
 import { dateWithin } from './utils/catchDestinations';
 import TournamentEntries from './components/TournamentEntries';
@@ -50,9 +51,17 @@ export default function TournamentDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournamentId]);
 
-  async function handleDeleteEntry(id) {
-    const result = await deleteTournamentEntry(id);
-    if (!result.error) setEntries((previous) => previous.filter((entry) => entry.id !== id));
+  // An entry that also counts somewhere else (Fish Year, a personal best, a trip) asks about those first.
+  const removal = useFishRemoval();
+  function handleDeleteEntry(id) {
+    return removal.remove({
+      row: entries.find((entry) => entry.id === id), here: { kind: 'tournament', label: tournament.name },
+      removeHere: async () => {
+        const result = await deleteTournamentEntry(id);
+        if (!result.error) setEntries((previous) => previous.filter((entry) => entry.id !== id));
+        return result;
+      },
+    });
   }
 
   async function handleDeleteTournament() {
@@ -104,7 +113,11 @@ export default function TournamentDetail() {
     {showForm && <LogCatchModal preset={{ tournamentId: tournament.id, date: dateWithin(localToday(), tournament.starts_on, tournament.ends_on) }} onClose={() => setShowForm(false)} onLogged={(results) => {
       const logged = results.find((entry) => entry.key === `tournament:${tournament.id}`);
       if (logged) setEntries((previous) => [logged.result.entry, ...previous].sort((a, b) => b.size - a.size));
+    }} onUndone={(results) => {
+      const undone = results.find((entry) => entry.key === `tournament:${tournament.id}`);
+      if (undone) setEntries((previous) => previous.filter((entry) => entry.id !== undone.result.entry?.id));
     }} />}
+    {removal.dialog}
     {confirmingDelete && <DeleteTournamentModal tournamentName={tournament.name} deleting={deleting} onCancel={() => setConfirmingDelete(false)} onConfirm={handleDeleteTournament} />}
   </main>;
 }

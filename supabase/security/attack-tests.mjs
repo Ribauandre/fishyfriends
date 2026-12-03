@@ -392,6 +392,33 @@ add(KEV, 'deleting a catch takes its weather with it', `delete from public.fish_
 add(KEV, 'cannot add more weather records in a day than one account may', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1001) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, { error: 'P0001', says: /more weather records than one account can add in a day \(the limit is 1,000\)/ });
 add(KEV, 'can add right up to that many', `${nobody(`insert into public.trip_catches (trip_id, user_id, species) select '${TRIP_CREW}', '${KEV}', 'limit ' || g from generate_series(1, 1000) g`)} ${becoming(KEV)} insert into public.catch_weather (user_id, trip_catch_id, observed_on, high_f) select '${KEV}', id, current_date, 60 from public.trip_catches where species like 'limit %'`, rows(1000));
 
+// --- One fish, the places it counts (0053) ------------------------------------------------------
+// fish_id ties the rows one press of "Make it official" wrote, so that deleting the fish from one
+// board can offer the others. It is the browser's word, like the species: it must never give one
+// account a hold on another's rows, whatever id is written where.
+const FISH = 'f0000000-0000-4000-8000-000000000001';
+add('postgres', 'each of the four catch tables has a fish_id, and it may be empty', `select count(*) as n from information_schema.columns where table_schema = 'public' and column_name = 'fish_id' and data_type = 'uuid' and is_nullable = 'YES' and table_name in ('fish_year_catches', 'personal_bests', 'tournament_entries', 'trip_catches')`, { value: '4' });
+add('postgres', 'and nobody signed out is granted it', `select count(*) as n from information_schema.role_column_grants where table_schema = 'public' and column_name = 'fish_id' and grantee in ('anon', 'PUBLIC')`, { value: '0' });
+add(KEV, 'logs one fish to the board, his bests, a tournament and a trip under one id, and finds all four again', `
+  insert into public.fish_year_catches (user_id, angler_name, year, month, species, fish_id) values ('${KEV}', 'Kev', 2026, 'July', 'Cod', '${FISH}');
+  insert into public.personal_bests (user_id, species, fish_id) values ('${KEV}', 'Cod', '${FISH}');
+  insert into public.tournament_entries (tournament_id, user_id, species, size, fish_id) values ('${TOURNAMENT}', '${KEV}', 'Cod', 30, '${FISH}');
+  insert into public.trip_catches (trip_id, user_id, species, fish_id) values ('${TRIP_CREW}', '${KEV}', 'Cod', '${FISH}');
+  select (select count(*) from public.fish_year_catches where fish_id = '${FISH}' and user_id = '${KEV}') + (select count(*) from public.personal_bests where fish_id = '${FISH}' and user_id = '${KEV}')
+       + (select count(*) from public.tournament_entries where fish_id = '${FISH}' and user_id = '${KEV}') + (select count(*) from public.trip_catches where fish_id = '${FISH}' and user_id = '${KEV}') as n`, { value: '4' });
+add(KEV, 'a catch logged with no fish_id is still a catch', `insert into public.fish_year_catches (user_id, angler_name, year, month, species) values ('${KEV}', 'Kev', 2026, 'July', 'Cod') returning fish_id`, { value: 'null' });
+add(KEV, 'writing Mia\'s fish\'s id on his own catch gives him no hold on hers: deleting "that fish" deletes only his', `${nobody(`update public.fish_year_catches set fish_id = '${FISH}' where id = '${FY_MIA}'`)} ${becoming(KEV)}
+  insert into public.fish_year_catches (user_id, angler_name, year, month, species, fish_id) values ('${KEV}', 'Kev', 2026, 'July', 'Cod', '${FISH}');
+  delete from public.fish_year_catches where fish_id = '${FISH}';
+  ${nobody(`select (select count(*) from public.fish_year_catches where id = '${FY_MIA}')::text || ' ' || (select count(*) from public.fish_year_catches where fish_id = '${FISH}')::text as n`)}`, { value: '1 1' });
+add(KEV, 'nor on her personal best, which is the one of the four a member can edit', `${nobody(`insert into public.personal_bests (user_id, species, size_label, fish_id) values ('${MIA}', 'Bluefish', '30 in', '${FISH}')`)} ${becoming(KEV)}
+  update public.personal_bests set size_label = '1 in' where fish_id = '${FISH}';
+  delete from public.personal_bests where fish_id = '${FISH}';
+  ${nobody(`select size_label from public.personal_bests where user_id = '${MIA}' and fish_id = '${FISH}'`)}`, { value: '30 in' });
+add(MIA, 'cannot tie Kev\'s best to a fish of hers', `update public.personal_bests set fish_id = '${FISH}' where id = '${PB1}'`, rows(0));
+add(MIA, 'cannot tie Kev\'s catch on the board to one either (nothing on the board is edited)', `update public.fish_year_catches set fish_id = '${FISH}' where id = '${FY_KEV}'`, DENIED);
+add(NEWBIE, 'someone waiting cannot look a fish up by its id', `select count(*) as n from public.fish_year_catches where fish_id is not null or fish_id is null`, { value: '0' });
+
 // --- Backups (0046): the key the nightly copies are sealed to, and the note of each copy ------
 // Neither table is in the API; the admin goes through two functions, and nobody else gets in.
 const rsa = (bits) => crypto.generateKeyPairSync('rsa', { modulusLength: bits });

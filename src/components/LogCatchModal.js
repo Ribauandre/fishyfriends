@@ -9,7 +9,7 @@ import { formatSpot, recallSpotPrivate, rememberSpotPrivate } from '../utils/cat
 import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeather';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
-import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../utils/catchDestinations';
+import { checkCatch, eligibleDestinations, monthFromDate, newFishId, sizeLabel } from '../utils/catchDestinations';
 
 // The one form for logging a fish. It asks where the catch counts — Fish Year, a personal
 // best, a tournament running that day, a trip you're on — and writes it to each, so one fish
@@ -29,8 +29,15 @@ import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from '../u
 // from Open-Meteo by utils/catchWeather.js and shown under the date before anything is
 // posted. It goes on the catch for the crew — whatever was decided about the spot, since it
 // holds no place — unless it is left off here.
-export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
-  const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch } = useAuth();
+//
+// Every row one press of "Make it official" writes carries the same `fish_id`, so the fish can
+// be taken off every board at once later (components/FishRemoval.js). And straight away: the
+// screen that says where it went has an Undo, which deletes what was just written and comes
+// back to the form as it was filled in (`onUndone` tells the page, as `onLogged` did). One
+// thing can't be undone — a personal best that replaced an older one, whose photo is already
+// gone — and Undo says so and leaves it.
+export default function LogCatchModal({ preset = {}, onClose, onLogged, onUndone }) {
+  const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
   const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), weatherOff: false }));
   const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
   const [tournaments, setTournaments] = useState([]);
@@ -45,6 +52,10 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
   const [error, setError] = useState('');
   const [failures, setFailures] = useState([]);
   const [done, setDone] = useState([]);
+  const [undoing, setUndoing] = useState(false);
+  const [undoNote, setUndoNote] = useState('');
+  // The id of the fish being logged: the same through a retry of the places that failed.
+  const fishId = useRef(null);
   // A second tap can land before `saving` re-renders the button disabled, so the guard that
   // actually stops a double submit is synchronous.
   const savingRef = useRef(false);
@@ -116,7 +127,9 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
     if (weatherKey && !form.weatherOff && weatherAsk.current?.key === weatherKey) {
       logWeather = await Promise.race([weatherAsk.current.asked, new Promise((resolve) => { setTimeout(() => resolve(null), 6000); })]);
     }
-    const base = { species: form.species, caughtAt: form.date, file: form.photoFile, spot, weather: logWeather || null };
+    if (!fishId.current) fishId.current = newFishId();
+    setUndoNote('');
+    const base = { species: form.species, caughtAt: form.date, file: form.photoFile, spot, weather: logWeather || null, fishId: fishId.current };
     const jobs = [];
     if (activePicks.fishYear) jobs.push({ key: 'fishYear', label: `Fish Year ${FISH_YEAR}`, run: () => logFishYearCatch({ ...base, year: FISH_YEAR, month: monthFromDate(form.date) }), link: (result) => `/fish-year?catch=${result.catchEntry?.id || ''}` });
     if (activePicks.personalBest) jobs.push({ key: 'personalBest', label: 'Personal best', run: () => uploadPersonalBest({ ...base, sizeLabel: sizeLabel(checked.lengthIn, checked.weightLb) }), link: (result) => `/profile?best=${result.bestEntry?.id || ''}` });
@@ -152,6 +165,40 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
     setFailures(failed);
   }
 
+  // Take back what was just logged: each row by its own board's delete, then the form again,
+  // filled in as it was and ticked as it was, for whatever was wrong to be put right.
+  async function handleUndo() {
+    setUndoing(true);
+    const back = []; const stuck = []; let bestStays = false;
+    for (const job of done) {
+      if (job.key === 'personalBest' && job.result?.replaced) { bestStays = true; continue; }
+      const remove = job.key === 'fishYear' ? () => deleteFishYearCatch(job.result.catchEntry?.id)
+        : job.key === 'personalBest' ? () => deletePersonalBest(job.result.bestEntry?.id)
+          : job.key.startsWith('tournament:') ? () => deleteTournamentEntry(job.result.entry?.id)
+            : () => deleteTripCatch(job.result.tripCatch?.id);
+      // eslint-disable-next-line no-await-in-loop
+      const result = await remove();
+      if (result?.error) stuck.push(job); else back.push(job);
+    }
+    setUndoing(false);
+    if (back.length) onUndone?.(back.map(({ key, label, result }) => ({ key, label, result })));
+    setPicks((previous) => ({
+      fishYear: previous.fishYear || back.some((job) => job.key === 'fishYear'),
+      personalBest: previous.personalBest || back.some((job) => job.key === 'personalBest'),
+      tournamentIds: [...previous.tournamentIds, ...back.filter((job) => job.key.startsWith('tournament:')).map((job) => job.key.slice('tournament:'.length))],
+      tripIds: [...previous.tripIds, ...back.filter((job) => job.key.startsWith('trip:')).map((job) => job.key.slice('trip:'.length))],
+    }));
+    setDone([]);
+    fishId.current = null;
+    setUndoNote([
+      back.length ? `Taken back from ${back.map((job) => job.label).join(', ')}. Fix what was wrong and make it official again, or close.` : '',
+      bestStays ? 'Your personal best stays as it is: it replaced your old one, which can\'t be brought back. Change or delete it on your profile.' : '',
+      stuck.length ? `Couldn't take it back from ${stuck.map((job) => job.label).join(', ')}: delete it there.` : '',
+    ].filter(Boolean).join(' '));
+  }
+  // (Nothing to undo when all that was written was a best over an older one.)
+  const canUndo = done.some((job) => !(job.key === 'personalBest' && job.result?.replaced));
+
   if (done.length && !failures.length && !saving) {
     return <div className="catch-modal-backdrop" role="presentation" onClick={onClose}>
       <div className="catch-modal log-catch-done" role="dialog" aria-modal="true" aria-label="Catch logged" onClick={(event) => event.stopPropagation()}>
@@ -164,7 +211,10 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
         </ul>
         {done.some((job) => job.result?.spotFailed) && <p className="form-error">The catch is in, but its spot couldn't be saved with it.</p>}
         {done.some((job) => job.result?.weatherFailed) && <p className="form-error">The catch is in, but the weather couldn't be saved with it.</p>}
-        <div className="form-actions"><button className="button button-primary" type="button" onClick={onClose}>Done <span>→</span></button></div>
+        <div className="form-actions">
+          <button className="button button-primary" type="button" onClick={onClose} disabled={undoing}>Done <span>→</span></button>
+          {canUndo && <button className="button button-quiet log-catch-undo" type="button" onClick={handleUndo} disabled={undoing}>{undoing ? 'Taking it back...' : 'Undo'}</button>}
+        </div>
       </div>
     </div>;
   }
@@ -179,6 +229,7 @@ export default function LogCatchModal({ preset = {}, onClose, onLogged }) {
         <div><span className="eyebrow">NEW CATCH</span><h2>Log your fish</h2></div>
         <button className="modal-close" type="button" onClick={onClose} aria-label="Close log catch form">×</button>
       </div>
+      {undoNote && <p className="spot-note log-catch-undone" role="status">{undoNote}</p>}
       <label>Photo<input type="file" accept="image/*" onChange={handlePhoto} /></label>
       {form.spot && <fieldset className="log-catch-spot">
         <legend>Spot caught</legend>

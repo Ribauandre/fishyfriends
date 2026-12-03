@@ -15,6 +15,7 @@ import LogCatchModal from './components/LogCatchModal';
 import { FISH_YEAR } from './constants';
 import { OUT_ARROW } from './utils/glyphs';
 import { placeForHomeWater } from './utils/homeWater';
+import { useFishRemoval } from './components/FishRemoval';
 
 function licenseStatusBadgeClass(status) {
   if (status === 'expired') return 'status-badge status-badge-danger';
@@ -206,6 +207,15 @@ function YouPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // A best that also counts somewhere else (Fish Year, a tournament, a trip) asks about those
+  // first; and if it comes off this year's board too, Fish Bingo below is counted again.
+  const removal = useFishRemoval();
+  const handleDeleteBest = (id) => removal.remove({
+    row: personalBests.find((best) => best.id === id), here: { kind: 'personalBest', label: 'Personal bests' },
+    removeHere: () => deletePersonalBest(id),
+    onRemoved: (elsewhere) => { if (elsewhere.some((place) => place.kind === 'fishYear')) setMyFishYear((previous) => previous.filter((row) => !elsewhere.some((place) => place.kind === 'fishYear' && place.id === row.id))); },
+  });
+
   async function handleAvatar(event) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -239,11 +249,12 @@ function YouPage() {
         </div>
         {personalBests.length === 0
           ? <div className="empty-state"><FishIllustration species="flounder" className="empty-state-sticker" /><p className="month-empty">No personal bests yet. Your biggest of each species goes here.</p></div>
-          : <div className="my-bests-list">{personalBests.map((best) => <AnglerBestItem key={best.id} best={best} profile={{ ...profile, id: user?.id }} anglerName={profile.display_name || 'You'} isOwner onDelete={deletePersonalBest} highlighted={best.id === highlightBestId} highlightCommentId={best.id === highlightBestId ? highlightCommentId : null} />)}</div>}
+          : <div className="my-bests-list">{personalBests.map((best) => <AnglerBestItem key={best.id} best={best} profile={{ ...profile, id: user?.id }} anglerName={profile.display_name || 'You'} isOwner onDelete={handleDeleteBest} highlighted={best.id === highlightBestId} highlightCommentId={best.id === highlightBestId ? highlightCommentId : null} />)}</div>}
       </section>
     </section>
     <SpeciesChecklist id="fish-bingo" personalBests={personalBests} fishYearCatches={myFishYear} defaultOpen={hash === '#fish-bingo'} />
     {loggingBest && <LogCatchModal preset={{ personalBest: true }} onClose={() => setLoggingBest(false)} />}
+    {removal.dialog}
   </main>;
 }
 

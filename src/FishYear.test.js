@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import FishYear from './FishYear';
@@ -306,6 +306,44 @@ describe('the board\'s months', () => {
     expect(names()).toEqual(['March', 'February', 'January', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
     // Each still wears its own number.
     expect(screen.getByText('March').closest('.month-card-header')).toHaveTextContent('03');
+  });
+
+  // A fish logged once can also be a personal best, a tournament entry and a trip's catch.
+  // Deleting it from the board asks about the rest rather than leaving three more to find.
+  test('deleting a catch of yours that counts elsewhere asks first, and "everywhere" takes it off the others', async () => {
+    const mine = { id: 'fy-9', user_id: 'user-1', month: 'December', species: 'Striped Bass', angler_name: 'Me', caught_at: '2026-12-01', photo_url: '', fish_id: 'fish-9' };
+    const deleteFishYearCatch = jest.fn().mockResolvedValue({ error: null });
+    const removeFishPlace = jest.fn().mockResolvedValue({ error: null });
+    const listFishPlaces = jest.fn().mockResolvedValue([
+      { kind: 'fishYear', id: 'fy-9', label: 'Fish Year 2026' }, { kind: 'personalBest', id: 'pb-9', label: 'Personal bests' }, { kind: 'trip', id: 'c-9', label: 'Montauk run' },
+    ]);
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue([mine]), deleteFishYearCatch, listFishPlaces, removeFishPlace });
+    renderFishYear('/fish-year', '2026-12-03');
+    const card = (await screen.findByText('Striped Bass', { selector: '.catch-card-species' })).closest('.catch-card');
+    await userEvent.click(within(card).getByRole('button', { name: /more options/i }));
+    await userEvent.click(within(card).getByRole('menuitem', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /delete this catch/i });
+    expect(deleteFishYearCatch).not.toHaveBeenCalled();
+    expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Personal bests', 'Montauk run']);
+    await userEvent.click(within(dialog).getByRole('button', { name: /delete it everywhere/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /delete this catch/i })).toBeNull());
+    expect(deleteFishYearCatch).toHaveBeenCalledWith('fy-9');
+    expect(removeFishPlace.mock.calls.map(([place]) => place.id)).toEqual(['pb-9', 'c-9']);
+    expect(document.querySelector('.catch-card-species')).toBeNull();
+  });
+
+  test('a catch that counts nowhere else is deleted as before, with no question', async () => {
+    const mine = { id: 'fy-9', user_id: 'user-1', month: 'December', species: 'Striped Bass', angler_name: 'Me', caught_at: '2026-12-01', photo_url: '', fish_id: 'fish-9' };
+    const deleteFishYearCatch = jest.fn().mockResolvedValue({ error: null });
+    useAuth.mockReturnValue({ ...makeBaseAuth(), listFishYearCatches: jest.fn().mockResolvedValue([mine]), deleteFishYearCatch, listFishPlaces: jest.fn().mockResolvedValue([{ kind: 'fishYear', id: 'fy-9', label: 'Fish Year 2026' }]), removeFishPlace: jest.fn() });
+    renderFishYear('/fish-year', '2026-12-03');
+    const card = (await screen.findByText('Striped Bass', { selector: '.catch-card-species' })).closest('.catch-card');
+    await userEvent.click(within(card).getByRole('button', { name: /more options/i }));
+    await userEvent.click(within(card).getByRole('menuitem', { name: 'Delete' }));
+    await waitFor(() => expect(deleteFishYearCatch).toHaveBeenCalledWith('fy-9'));
+    expect(screen.queryByRole('dialog', { name: /delete this catch/i })).toBeNull();
+    await waitFor(() => expect(document.querySelector('.catch-card-species')).toBeNull());
   });
 
   test('a month nobody has caught in is one plain line, with nothing to open', async () => {

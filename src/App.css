@@ -129,6 +129,10 @@ button { cursor: pointer; }
 .log-catch-results { display: grid; gap: 12px; list-style: none; margin: 18px 0 8px; padding: 0; }
 .log-catch-results li { align-items: center; display: flex; gap: 10px; }
 .log-catch-results li > span { color: var(--mint); font-weight: 900; }
+/* Deleting a catch that counts in other places too: the places, then the two answers. */
+.fish-removal-places { display: grid; gap: 8px; list-style: none; margin: 14px 0 6px; padding: 0; }
+.fish-removal-places li { border: 1px solid var(--line); font-weight: 700; padding: 10px 12px; }
+.catch-modal.fish-removal .form-actions { flex-wrap: wrap; }
 .profile-pill { align-items: center; display: flex; font-size: 12px; font-weight: 700; gap: 8px; }
 .avatar { align-items: center; background: var(--mint); border-radius: 50%; color: var(--deep); display: inline-flex; font-size: 11px; font-weight: 900; height: 29px; justify-content: center; width: 29px; }
 .avatar img { border-radius: inherit; height: 100%; object-fit: cover; width: 100%; }

@@ -43,9 +43,10 @@ It was written in December 2026 from the code and from walking the built site at
 
 ### 7. Log a fish
 - **Starts:** "Log a catch" in the header, from any page. Also: Home's "No fish logged for December yet"; Fish Year's "Log a catch"; Profile's "Log a personal best"; a tournament's "Log an entry"; a trip's "Log a fish". All six open the one form (`components/LogCatchModal.js`): the header's with Fish Year ticked, each page's with its own place ticked instead.
-- **Steps:** photo (optional; its date fills in the date, and if it says where it was taken the form shows that on a map as the "spot caught", shared or private or left off, and looks up the weather there) → date → species (a list, or typed) → length and weight (optional, except the unit a ticked tournament is measured in) → "Where it counts": Fish Year, Personal best, each tournament running on that date, each trip you are on over that date → "Make it official" → a list of where it went → Done.
+- **Steps:** photo (optional; its date fills in the date, and if it says where it was taken the form shows that on a map as the "spot caught", shared or private or left off, and looks up the weather there) → date → species (a list, or typed) → length and weight (optional, except the unit a ticked tournament is measured in) → "Where it counts": Fish Year, Personal best, each tournament running on that date, each trip you are on over that date → "Make it official" → a list of where it went → Done, or **Undo**.
 - **Ends:** on the page it was opened from, with the fish on each board ticked. A place that failed stays ticked for a retry.
-- **Note:** one fish becomes one row per place, with nothing tying them together (see use case 10).
+- **Undo** takes back what was just written and returns to the form, still filled in and ticked, to be put right and made official again. A personal best that replaced an older one stays (the old one can't be brought back), and the form says so.
+- **Note:** one fish becomes one row per place, tied together by one id (see use case 10).
 
 ### 8. See what the crew has been catching
 - **Latest:** Home → "What's been happening" (1.5 screens down), newest first, live. A row opens the post.
@@ -59,8 +60,9 @@ It was written in December 2026 from the code and from walking the built site at
 - **Being told:** the bell → the row → the post, scrolled to, with the comment open.
 
 ### 10. Take a catch back
-- **Starts:** the ⋯ on your own post → Delete. A trip catch and a license have a ×.
-- **Gap:** a fish logged to several places is deleted in each of them separately: Fish Year, Profile (the personal best), the tournament's board, the trip's page. Deleting a catch deletes its photo, its spot and its weather.
+- **Starts:** the ⋯ on your own post → Delete. A trip catch and a license have a ×. Just logged it: Undo, on the screen that says where it went (use case 7).
+- **A fish that counts in several places** (Fish Year, a personal best, a tournament, a trip): deleting it from any one asks "It counts in other places too", names them, and offers "Delete it everywhere" or "Only from" this one. Deleting a catch deletes its photo, its spot and its weather.
+- **Not covered:** a fish logged before this was built (December 2026) is still deleted in each place separately; and a trip's organiser taking down someone else's catch takes down only that one.
 
 ### 11. See, hide or remove where a fish was caught
 - **Starts:** the "Spot caught" label on a post → a sheet with a map.
