@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 
 // Who's bringing what. Anyone on the trip adds items and claims them; a claimed item shows
 // who has it, and only they can let it go.
-export default function TripPackingList({ tripId, isCreator }) {
+export default function TripPackingList({ tripId, isCreator, onTally }) {
   const { user, listTripItems, addTripItem, setTripItemClaim, deleteTripItem } = useAuth();
   const [items, setItems] = useState(null);
   const [name, setName] = useState('');
@@ -40,8 +40,11 @@ export default function TripPackingList({ tripId, isCreator }) {
   }
 
   const unclaimed = (items || []).filter((item) => !item.claimed_by).length;
+  // The trip's page says how the list stands in its jump links, up by the title.
+  const total = items ? items.length : null;
+  useEffect(() => { if (total !== null) onTally?.({ total, unclaimed }); }, [total, unclaimed, onTally]);
 
-  return <section className="table-card trip-packing">
+  return <section className="table-card trip-packing" id="packing">
     <div className="section-heading">
       <div><span className="eyebrow">WHO'S BRINGING WHAT</span><h2>Packing list</h2></div>
       {items?.length > 0 && <span className={unclaimed ? 'status-badge status-badge-muted' : 'status-badge'}>{unclaimed ? `${unclaimed} UNCLAIMED` : 'ALL COVERED'}</span>}

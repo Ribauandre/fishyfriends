@@ -15,7 +15,7 @@ import { applySpotChange } from '../utils/catchSpots';
 // summary of two or three fish is those fish again: they wait until there are this many.
 const RECAP_FROM = 4;
 
-export default function TripCatches({ trip, canLog, isCreator }) {
+export default function TripCatches({ trip, canLog, isCreator, onTally }) {
   const { user, listTripCatches, deleteTripCatch } = useAuth();
   const [catches, setCatches] = useState(null);
   const [logging, setLogging] = useState(false);
@@ -32,10 +32,13 @@ export default function TripCatches({ trip, canLog, isCreator }) {
     if (!result.error) setCatches((previous) => previous.filter((c) => c.id !== id));
   }
 
+  const count = catches ? catches.length : null;
+  useEffect(() => { if (count !== null) onTally?.(count); }, [count, onTally]);
+
   const started = localToday() >= trip.starts_on;
   const recap = catchRecap(catches || []);
 
-  return <section className="table-card trip-catches">
+  return <section className="table-card trip-catches" id="catches">
     <div className="section-heading">
       <div><span className="eyebrow">THE RECAP</span><h2>Trip catches</h2></div>
       {canLog && started && <button className="button button-primary" type="button" onClick={() => setLogging(true)}>Log a fish <span>＋</span></button>}

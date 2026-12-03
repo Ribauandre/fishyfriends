@@ -34,7 +34,7 @@ function renderBell(overrides) {
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname}{location.search}</div>;
+  return <div data-testid="location">{location.pathname}{location.search}{location.hash}</div>;
 }
 
 afterEach(() => { jest.useRealTimers(); });
@@ -146,8 +146,12 @@ test('trip notifications read naturally and open the trip', async () => {
   expect(screen.getByText('Sam is in for your trip')).toBeInTheDocument();
   expect(screen.getByText('Kevin added a trip expense')).toBeInTheDocument();
 
+  // An expense opens the trip at its expenses, which are well down the page; someone joining, at the top.
   await userEvent.click(screen.getByText('Kevin added a trip expense'));
-  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/trips/trip-1'));
+  await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/trips/trip-1#expenses'));
+  await userEvent.click(screen.getByRole('button', { name: /notifications/i }));
+  await userEvent.click(await screen.findByText('Sam is in for your trip'));
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/trips/trip-1'));
 });
 
 test('a waypoint map invite reads naturally and opens Waypoints, where the invite is', async () => {

@@ -102,15 +102,15 @@ It was written in December 2026 from the code and from walking the built site at
 - **After:** Home lists the trip as it comes up and while it is on.
 
 ### 18. Split the costs and settle up
-- **Starts:** the trip's page → "Expenses" (1.4 screens down; people on the trip only).
+- **Starts:** the trip's page → "Money" in the links under its title, which already says "You owe $244.00", "You're owed…" or "You're square" → "Expenses" (people on the trip only). The bell's "… added a trip expense" opens the trip here.
 - **Steps:** what it was for, the amount → "I paid this" → the summary shows the total, each share and what you owe → "Settle up" (2.1 screens down) names who pays whom → a Pay button for Venmo, Zelle or Apple Cash where the person owed has set one up → "Mark paid". "Show the math" opens each person's sums.
 - **Set-up it depends on:** Profile → "Getting paid back" (2.5 screens down). The trip page links there when you are owed and have nothing set.
 
 ### 19. Sort out who brings what
-- **Starts:** the trip's page → "Packing list" (2.5 screens down). **Steps:** type an item → Add; "I'll bring it" / "Never mind".
+- **Starts:** the trip's page → "Packing" under its title ("1 unclaimed", "All covered") → "Packing list". **Steps:** type an item → Add; "I'll bring it" / "Never mind".
 
 ### 20. Log and look back at a trip's fish
-- **Starts:** the trip's page → "Trip catches" (2.9 screens down) → "Log a fish" (once the trip has started), or tick the trip in the form from anywhere.
+- **Starts:** the trip's page → "Catches" under its title ("2 logged") → "Trip catches" → "Log a fish" (once the trip has started), or tick the trip in the form from anywhere.
 - **Ends:** a card per fish; from four fish on, "Most fish" and "Biggest of each" over them.
 
 ### 21. Keep a private map of spots
@@ -184,7 +184,7 @@ All of it starts the same way: Profile → "Club admin" (shown to the admin only
 | Fish Bingo | Profile only | the avatar; Fish Year's button |
 | Licenses | Profile only | the avatar; Home's bar when one is lapsing |
 | Payment details | Profile only | the avatar; a trip, when you are owed |
-| A trip's money, packing and catches | the trip's one page | Plan → Trips → the trip, then down the page |
+| A trip's money, packing and catches | the trip's one page | Plan → Trips → the trip, then the three links under its title (`#expenses`, `#packing`, `#catches`) |
 | A river | Gauges; and Forecast, if also added there | Plan |
 | The week's weather | Forecast | Plan; Home's line |
 | The admin page | `/admin` | Profile; Home's rows |

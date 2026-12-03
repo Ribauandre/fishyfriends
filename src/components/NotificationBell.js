@@ -71,7 +71,8 @@ export default function NotificationBell() {
       await markNotificationRead(notification.id);
     }
     if (notification.target_type === 'trip') {
-      navigate(`/trips/${notification.target_id}`);
+      // An expense is a screen and a half down its trip's page: open on it.
+      navigate(`/trips/${notification.target_id}${notification.type === 'trip_expense' ? '#expenses' : ''}`);
       return;
     }
     if (notification.target_type === 'waypoint_map') {

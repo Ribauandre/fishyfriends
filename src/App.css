@@ -1002,6 +1002,12 @@ p.chart-tabs .chart-tab { border: 0; color: var(--coral); font-size: 11px; lette
 .trip-species-chips { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .trip-species-chips li { align-items: center; border: 1px solid var(--mint); color: var(--mint); display: flex; font-size: 12px; font-weight: 700; gap: 6px; padding: 5px 4px 5px 10px; }
 .trip-species-chips button { background: transparent; border: 0; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; }
+/* A trip's page is long: the links under its title go to each part, and say what is waiting there. */
+.trip-jump { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: -16px 0 24px; }
+.trip-jump a { background: rgba(3,8,11,.35); border: 1px solid var(--line); color: var(--ink); display: flex; flex-direction: column; gap: 4px; justify-content: center; min-height: 58px; padding: 10px 14px; text-decoration: none; transition: border-color .15s ease-out; }
+.trip-jump a:hover, .trip-jump a:focus-visible { border-color: var(--mint); }
+.trip-jump strong { font-family: var(--font-head); font-size: 14px; line-height: 1.25; }
+.trip-jump strong.is-urgent { color: var(--coral); }
 .trip-layout { display: grid; gap: 18px; grid-template-columns: 1fr 1fr; margin-bottom: 18px; }
 .trip-subheading { font-size: 14px; margin: 20px 0 8px; }
 .trip-math-toggle { align-items: center; background: transparent; border: 0; color: var(--mint); cursor: pointer; display: inline-flex; font-family: var(--font-head); font-size: 12px; font-weight: 800; gap: 8px; letter-spacing: .06em; margin-top: 14px; min-height: 44px; padding: 0; text-transform: uppercase; }
@@ -1069,6 +1075,9 @@ ol.trip-recap-board li:first-child { border-color: var(--mint); }
 .trip-catch-grid .license-remove { position: absolute; right: 4px; top: 4px; }
 @media (max-width: 800px) {
   .trip-layout { grid-template-columns: 1fr; }
+  .trip-jump { gap: 8px; }
+  .trip-jump a { padding: 10px; }
+  .trip-jump strong { font-size: 13px; }
   .trip-recap { grid-template-columns: 1fr; }
   .trip-catch-grid { grid-template-columns: 1fr 1fr; }
   .trip-money-summary { grid-template-columns: 1fr; }
