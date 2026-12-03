@@ -30,7 +30,7 @@ function makeAuth(overrides = {}) {
 }
 const cardOf = (text) => screen.getByText(text).closest('li');
 const labelOn = (text) => cardOf(text).querySelector('.spot-caught');
-const renderCatches = () => render(<MemoryRouter><TripCatches trip={trip} canLog={false} isCreator={false} /></MemoryRouter>);
+const renderCatches = () => render(<MemoryRouter><TripCatches trip={trip} isCreator={false} /></MemoryRouter>);
 
 test('a trip catch with a spot wears the label; one without has none', async () => {
   useAuth.mockReturnValue(makeAuth());

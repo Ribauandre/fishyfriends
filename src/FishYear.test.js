@@ -10,9 +10,12 @@ import { announceCatches } from './utils/catchEvents';
 jest.mock('./context/AuthContext', () => ({ useAuth: jest.fn() }));
 
 // The board opens on the month it is; `today` says which that is (the page's own is the viewer's date).
+// The header is rendered above it, as in the app: its Log a catch is the only one, and the page
+// has none of its own.
 function renderFishYear(route = '/fish-year', today) {
-  return render(<MemoryRouter initialEntries={[route]}><FishYear {...(today ? { today } : {})} /></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[route]}><Navbar /><FishYear {...(today ? { today } : {})} /></MemoryRouter>);
 }
+const headerLogButton = () => within(screen.getByRole('banner')).getByRole('button', { name: 'Log a catch' });
 
 // Opens every month that has catches, whatever month the test happens to run in.
 async function openEveryMonth() {
@@ -22,6 +25,11 @@ async function openEveryMonth() {
 function makeBaseAuth() {
   return {
     user: { id: 'user-1' },
+    isMember: true,
+    profile: { display_name: 'Me', avatar_url: '' },
+    listNotifications: jest.fn().mockResolvedValue([]),
+    markNotificationRead: jest.fn(),
+    markAllNotificationsRead: jest.fn(),
     customSpecies: [],
     personalBests: [],
     listTournaments: jest.fn().mockResolvedValue([]),
@@ -62,10 +70,11 @@ test('marks a month as caught only for the current user\'s own catches', async (
   expect(screen.getByText('Jun').closest('.year-month')).toHaveClass('is-missing');
 });
 
-test('opens the log-a-catch modal with fields in Photo, Date, Species order', async () => {
+test('the page has no Log a catch of its own; the header\'s opens the form with fields in Photo, Date, Species order', async () => {
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+  expect(screen.getAllByRole('button', { name: /log a catch/i })).toHaveLength(1);
+  await userEvent.click(headerLogButton());
   const labels = screen.getAllByText(/^(Photo|Date|Species)$/).map((el) => el.textContent);
   expect(labels).toEqual(['Photo', 'Date', 'Species']);
 });
@@ -75,7 +84,7 @@ test('submitting logs the catch with the month derived from the date, and adds i
   useAuth.mockReturnValue({ ...makeBaseAuth(), logFishYearCatch });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+  await userEvent.click(headerLogButton());
 
   const dateInput = document.querySelector('.catch-modal input[type="date"]');
   await userEvent.clear(dateInput);
@@ -103,7 +112,7 @@ test('shows the server error message and keeps the modal open when logging fails
   useAuth.mockReturnValue({ ...makeBaseAuth(), logFishYearCatch });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+  await userEvent.click(headerLogButton());
   await userEvent.type(screen.getByRole('combobox'), 'Carp');
   await userEvent.click(screen.getByRole('button', { name: /make it official/i }));
   expect(await screen.findByText(/smaller than 5 mb/i)).toBeInTheDocument();
@@ -116,7 +125,7 @@ test('a rapid double-tap on the submit button only logs the catch once', async (
   useAuth.mockReturnValue({ ...makeBaseAuth(), logFishYearCatch });
   renderFishYear();
   await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-  await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+  await userEvent.click(headerLogButton());
   await userEvent.type(screen.getByRole('combobox'), 'Carp');
   await userEvent.click(screen.getByRole('option', { name: 'Carp' }));
 
@@ -574,14 +583,14 @@ describe('spot caught', () => {
     expect(dialog).toHaveTextContent('Weather data by Open-Meteo.com');
   });
 
-  test('a catch logged from this page arrives with its spot on it', async () => {
+  test('a catch logged while on this page arrives with its spot on it', async () => {
     const auth = withSpots({
       listFishYearCatches: jest.fn().mockResolvedValue([]),
       logFishYearCatch: jest.fn().mockResolvedValue({ error: null, catchEntry: { id: 'fy-new', user_id: 'user-1', month: 'January', species: 'Carp', angler_name: 'Me', caught_at: '2026-01-15', photo_url: '', spot: { id: 's9', user_id: 'user-1', ...place, is_private: true } } }),
     });
     renderFishYear();
     await waitFor(() => expect(screen.queryByText(/loading the board/i)).not.toBeInTheDocument());
-    await userEvent.click(screen.getByRole('button', { name: /log a catch/i }));
+    await userEvent.click(headerLogButton());
     const dateInput = document.querySelector('input[type="date"]');
     await userEvent.clear(dateInput);
     await userEvent.type(dateInput, '2026-01-15');

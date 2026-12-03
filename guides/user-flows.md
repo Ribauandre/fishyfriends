@@ -42,9 +42,9 @@ It was written in December 2026 from the code and from walking the built site at
 ## Catches: the core loop
 
 ### 7. Log a fish
-- **Starts:** "Log a catch" in the header, from any page. Also: Home's "No fish logged for December yet"; Fish Year's "Log a catch"; Profile's "Log a personal best"; a tournament's "Log an entry"; a trip's "Log a fish". All six open the one form (`components/LogCatchModal.js`): the header's with Fish Year ticked, each page's with its own place ticked instead.
+- **Starts:** "Log a catch" in the header, from any page; also Home's "No fish logged for December yet". Both open the one form (`components/LogCatchModal.js`) with Fish Year ticked; a personal best, a tournament or a trip is ticked in it. The pages themselves have no log button of their own (Andre, December 2026: one "Log a catch", the header's; Fish Year's, Profile's "Log a personal best", a tournament's "Log an entry" and a trip's "Log a fish" were removed).
 - **Steps:** photo (optional; its date fills in the date, and if it says where it was taken the form shows that on a map as the "spot caught", exact or only the rough area (a circle a mile around), shared or private or left off, and looks up the weather there) → date → species (a list, or typed) → length and weight (optional, except the unit a ticked tournament is measured in) → "Where it counts": Fish Year, Personal best, each tournament running on that date, each trip you are on over that date → "Make it official" → a list of where it went → Done, or **Undo**.
-- **Ends:** on the page it was opened from, with the fish on each board ticked, and on that page at once if it is one that shows catches (Home's list, the board, a tournament, a trip, your row on Crew, Fish Bingo): no reload, whichever button opened the form. A place that failed stays ticked for a retry.
+- **Ends:** on the page it was opened from, with the fish on each board ticked, and on that page at once if it is one that shows catches (Home's list, the board, a tournament, a trip, your row on Crew, Fish Bingo): no reload. A place that failed stays ticked for a retry.
 - **Undo** takes back what was just written and returns to the form, still filled in and ticked, to be put right and made official again. A personal best that replaced an older one stays (the old one can't be brought back), and the form says so.
 - **Note:** one fish becomes one row per place, tied together by one id (see use case 10).
 
@@ -76,14 +76,14 @@ It was written in December 2026 from the code and from walking the built site at
 - **Nudge:** Home's "No fish logged for … yet", with the days left.
 
 ### 13. Personal bests, Fish Bingo, and looking an angler up
-- **Your own:** the avatar → Profile → "Personal bests", under the card and the licenses: one per species, each with likes, comments and a ⋯. "Log a personal best" opens the form.
+- **Your own:** the avatar → Profile → "Personal bests", under the card and the licenses: one per species, each with likes, comments and a ⋯. A new one is logged with the header's Log a catch, ticking "Personal best".
 - **Fish Bingo** (the species checklist, fed by personal bests and Fish Year catches): the last thing on Profile's "You" page, folded under its heading; Fish Year's "Species checklist" button opens it.
 - **Everyone's:** Compete → Crew → search by name, water or species → tap an angler → their personal bests. Your own row is there too, and "Your personal bests" goes to Profile.
 - **Two homes:** your bests are on Profile and on your row in Crew; a shared link opens the Crew copy, a notification the Profile one.
 
 ### 14. Run or enter a tournament
 - **Start one:** Compete → Tournaments → "Start a tournament" → name, rules, inches or pounds, start and end → its page.
-- **Enter:** the tournament's page → "Log an entry" (or tick it in the Log a catch form from anywhere, while it runs). The size it is measured in is required.
+- **Enter:** the header's Log a catch, from any page, ticking the tournament (offered while the catch date is inside its dates). The size it is measured in is required.
 - **Follow:** its page → "Current standings", biggest first; tap a row for the photo, likes and comments. Home lists every running tournament, entered or not, with the days left.
 - **End:** it moves to Archive by itself. Its starter can delete it (a second tap confirms).
 
@@ -112,7 +112,7 @@ It was written in December 2026 from the code and from walking the built site at
 - **Starts:** the trip's page → "Packing" under its title ("1 unclaimed", "All covered") → "Packing list". **Steps:** type an item → Add; "I'll bring it" / "Never mind".
 
 ### 20. Log and look back at a trip's fish
-- **Starts:** the trip's page → "Catches" under its title ("2 logged") → "Trip catches" → "Log a fish" (once the trip has started), or tick the trip in the form from anywhere.
+- **Starts:** the trip's page → "Catches" under its title ("2 logged") → "Trip catches"; a fish is logged with the header's Log a catch, ticking the trip (offered to those on it, for a catch date inside its dates).
 - **Ends:** a card per fish; from four fish on, "Most fish" and "Biggest of each" over them.
 
 ### 21. Keep a private map of spots
@@ -182,7 +182,7 @@ All of it starts the same way: Profile → "Club admin" (shown to the admin only
 
 | Looking for | It is on | Reached from |
 |---|---|---|
-| Log a fish | one form | the header (every page), and five page buttons |
+| Log a fish | one form | the header (every page), and Home's to-do line for a missing month |
 | Your personal bests | Profile (You); your row in Crew | the avatar; Compete → Crew |
 | Fish Bingo | Profile (You) only | the avatar; Fish Year's button |
 | Licenses | Profile (You) only, under the card | the avatar; Home's bar when one is lapsing |

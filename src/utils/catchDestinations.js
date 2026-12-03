@@ -7,14 +7,6 @@ export function monthFromDate(dateStr) {
   return MONTHS[Number(String(dateStr).slice(5, 7)) - 1] || MONTHS[0];
 }
 
-// Today, pulled inside a tournament's or trip's dates, so opening the form from one that has
-// ended (a late entry) or not started still lists it.
-export function dateWithin(today, starts, ends) {
-  if (today < starts) return starts;
-  if (today > ends) return ends;
-  return today;
-}
-
 const within = (date, starts, ends) => Boolean(date) && starts <= date && date <= ends;
 
 // Tournaments running on the date, and trips you're on (going or waitlisted — the same people

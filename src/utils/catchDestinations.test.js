@@ -1,4 +1,4 @@
-import { checkCatch, dateWithin, eligibleDestinations, monthFromDate, sizeLabel } from './catchDestinations';
+import { checkCatch, eligibleDestinations, monthFromDate, sizeLabel } from './catchDestinations';
 
 const derby = { id: 't1', name: 'Fluke Derby', unit: 'in', starts_on: '2026-07-01', ends_on: '2026-07-31' };
 const heavy = { id: 't2', name: 'Tuna Shootout', unit: 'lb', starts_on: '2026-07-10', ends_on: '2026-07-12' };
@@ -24,12 +24,6 @@ test('months and sizes', () => {
   expect(sizeLabel(38, 12.5)).toBe('38 in · 12.5 lb');
   expect(sizeLabel(null, 12)).toBe('12 lb');
   expect(sizeLabel(null, null)).toBe('');
-});
-
-test('opening from a tournament or trip outside its dates starts the date inside them', () => {
-  expect(dateWithin('2026-08-02', '2026-07-01', '2026-07-31')).toBe('2026-07-31');
-  expect(dateWithin('2026-06-20', '2026-07-01', '2026-07-31')).toBe('2026-07-01');
-  expect(dateWithin('2026-07-15', '2026-07-01', '2026-07-31')).toBe('2026-07-15');
 });
 
 describe('checkCatch', () => {
