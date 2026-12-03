@@ -28,15 +28,37 @@ export function cleanSpot(lat, lng) {
   return spot.lat === 0 && spot.lng === 0 ? null : spot;
 }
 
-export const samePlace = (a, b) => Boolean(a && b) && Number(a.lat) === Number(b.lat) && Number(a.lng) === Number(b.lng);
+// A rough spot (migration 0056): the area a catch came from, not the spot. The position is
+// snapped to the nearest point of a grid a fiftieth of a degree apart — about 2 km north to
+// south, less east to west away from the equator — here, in the browser, before anything is
+// sent, so the exact place never leaves the phone. No point of the earth is more than
+// 1.57 km from its grid point, so a circle of a mile around it always holds the real spot;
+// that circle is how a rough spot is drawn. The database holds a rough spot to the grid
+// (`catch_spots_rough_on_grid`).
+const GRID = 50;
+export const ROUGH_RADIUS_METRES = 1609;
+const snapped = (value) => Number((Math.round(value * GRID) / GRID).toFixed(PLACES));
+export function roughSpot(spot) {
+  const place = spot && cleanSpot(spot.lat, spot.lng);
+  return place ? cleanSpot(snapped(place.lat), snapped(place.lng)) : null;
+}
+
+// The same place: the same position, and both exact or both rough (a rough spot's grid point
+// is not a place anybody stood).
+export const samePlace = (a, b) => Boolean(a && b) && Number(a.lat) === Number(b.lat) && Number(a.lng) === Number(b.lng)
+  && Boolean(a.is_rough ?? a.isRough) === Boolean(b.is_rough ?? b.isRough);
 
 // "40.45678° N, 74.12345° W": how a position is written for somebody to read, or to type
-// into a chartplotter.
+// into a chartplotter. A rough spot is written as rough as it is: "Within a mile of 40.46° N,
+// 74.12° W" (two places, the grid's own; five would claim a precision it hasn't got).
 export function formatSpot(spot) {
   const place = spot && cleanSpot(spot.lat, spot.lng);
   if (!place) return '';
-  const part = (value, positive, negative) => `${Math.abs(value).toFixed(PLACES)}° ${value < 0 ? negative : positive}`;
-  return `${part(place.lat, 'N', 'S')}, ${part(place.lng, 'E', 'W')}`;
+  const rough = Boolean(spot.is_rough ?? spot.isRough);
+  const places = rough ? 2 : PLACES;
+  const part = (value, positive, negative) => `${Math.abs(value).toFixed(places)}° ${value < 0 ? negative : positive}`;
+  const written = `${part(place.lat, 'N', 'S')}, ${part(place.lng, 'E', 'W')}`;
+  return rough ? `Within a mile of ${written}` : written;
 }
 
 // Rows of one kind of catch, each with the spot that belongs to it as `spot` — the rows of
@@ -46,7 +68,7 @@ export function attachSpots(rows, spots, column) {
   const byCatch = new Map();
   for (const spot of spots || []) {
     const place = spot && spot[column] ? cleanSpot(spot.lat, spot.lng) : null;
-    if (place) byCatch.set(spot[column], { id: spot.id, user_id: spot.user_id, lat: place.lat, lng: place.lng, is_private: Boolean(spot.is_private) });
+    if (place) byCatch.set(spot[column], { id: spot.id, user_id: spot.user_id, lat: place.lat, lng: place.lng, is_private: Boolean(spot.is_private), is_rough: Boolean(spot.is_rough) });
   }
   if (!byCatch.size) return rows || [];
   return (rows || []).map((row) => (row && byCatch.has(row.id) ? { ...row, spot: byCatch.get(row.id) } : row));
@@ -55,7 +77,7 @@ export function attachSpots(rows, spots, column) {
 // One fish is logged to every place it counts, so one photo's position sits beside several
 // rows; and whether a place is private is a matter of the place, not of the post. So a
 // change is made to every spot of that account's at that position, and a page that is
-// showing some of them changes them all. `change` is { userId, lat, lng } with either
+// showing some of them changes them all. `change` is { userId, lat, lng, isRough } with either
 // `isPrivate` (made private, or shared) or `removed: true`.
 export function applySpotChange(rows, change) {
   if (!change || !Array.isArray(rows)) return rows;
@@ -74,10 +96,16 @@ export function applySpotChange(rows, change) {
 // posted without remembering to tick the box is a spot the whole club has seen. So the
 // form's box starts where it was left on this device (it is only where the box starts: what
 // is saved is whatever the box says when the catch is posted).
+// The same goes for posting a spot rough: whoever blurs one dock mostly blurs the next.
 const PRIVATE_KEY = 'fishyfriends:spot-private';
-export function recallSpotPrivate() {
-  try { return window.localStorage.getItem(PRIVATE_KEY) === '1'; } catch (storageError) { return false; }
+const ROUGH_KEY = 'fishyfriends:spot-rough';
+function recall(key) {
+  try { return window.localStorage.getItem(key) === '1'; } catch (storageError) { return false; }
 }
-export function rememberSpotPrivate(isPrivate) {
-  try { if (isPrivate) window.localStorage.setItem(PRIVATE_KEY, '1'); else window.localStorage.removeItem(PRIVATE_KEY); } catch (storageError) { /* nothing to keep */ }
+function remember(key, on) {
+  try { if (on) window.localStorage.setItem(key, '1'); else window.localStorage.removeItem(key); } catch (storageError) { /* nothing to keep */ }
 }
+export const recallSpotPrivate = () => recall(PRIVATE_KEY);
+export const rememberSpotPrivate = (isPrivate) => remember(PRIVATE_KEY, isPrivate);
+export const recallSpotRough = () => recall(ROUGH_KEY);
+export const rememberSpotRough = (isRough) => remember(ROUGH_KEY, isRough);

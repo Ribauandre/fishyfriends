@@ -2940,10 +2940,22 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
 
       expect(response.error).toBeNull();
       const [spots] = builders('catch_spots');
-      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
       // The catch comes back with its spot on it, for the page that is showing the board.
-      expect(response.catchEntry).toEqual({ id: 'fy-1', species: 'Striped Bass', spot: { id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false } });
+      expect(response.catchEntry).toEqual({ id: 'fy-1', species: 'Striped Bass', spot: { id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false } });
       expect(response.spotFailed).toBeUndefined();
+    });
+
+    test('a rough spot is snapped to its grid point before it is sent, whatever the form handed over', async () => {
+      const result = await setupSignedIn();
+      __mock.setResponse('fish_year_catches', [{ data: null, error: null }, { data: { id: 'fy-1', species: 'Cod' }, error: null }]);
+      __mock.setResponse('catch_spots', { data: { id: 'spot-1', user_id: 'user-1', lat: 40.46, lng: -74, is_private: false, is_rough: true }, error: null });
+
+      const response = await result.current.logFishYearCatch({ year: 2026, month: 'June', species: 'Cod', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false, isRough: true } });
+
+      // The exact place never leaves the phone.
+      expect(builders('catch_spots')[0].insert).toHaveBeenCalledWith({ user_id: 'user-1', fish_year_catch_id: 'fy-1', lat: 40.46, lng: -74, is_private: false, is_rough: true });
+      expect(response.catchEntry.spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.46, lng: -74, is_private: false, is_rough: true });
     });
 
     test('kept private when the poster says so', async () => {
@@ -3022,8 +3034,8 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const onTrip = await result.current.logTripCatch({ tripId: 'trip-1', species: 'Fluke', lengthIn: 22, caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } });
 
       const [first, second] = builders('catch_spots');
-      expect(first.insert).toHaveBeenCalledWith({ user_id: 'user-1', tournament_entry_id: 'entry-1', lat: 40.4612, lng: -73.9977, is_private: false });
-      expect(second.insert).toHaveBeenCalledWith({ user_id: 'user-1', trip_catch_id: 'tc-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(first.insert).toHaveBeenCalledWith({ user_id: 'user-1', tournament_entry_id: 'entry-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
+      expect(second.insert).toHaveBeenCalledWith({ user_id: 'user-1', trip_catch_id: 'tc-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
       expect(entered.entry.spot).toEqual(expect.objectContaining(place));
       expect(onTrip.tripCatch.spot).toEqual(expect.objectContaining(place));
     });
@@ -3038,16 +3050,16 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '38 in', caughtAt: '2026-06-12', file: photo(), spot: { ...place, isPrivate: false } }));
 
       const [spots] = builders('catch_spots');
-      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-new', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(spots.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-new', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
       // A first best has nothing to take off first.
       expect(spots.delete).not.toHaveBeenCalled();
-      expect(response.bestEntry.spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(response.bestEntry.spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
       await waitFor(() => expect(result.current.personalBests.find((best) => best.id === 'pb-new').spot).toEqual(expect.objectContaining(place)));
     });
 
     test('beaten with a new photo, the old photo\'s spot goes before the new one is put on', async () => {
-      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true }]);
-      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true }));
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true, is_rough: false }]);
+      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true, is_rough: false }));
       const before = builders('catch_spots').length;
 
       __mock.setResponse('personal_bests', { data: { id: 'pb-1', species: 'Striped Bass', size_label: '40 in' }, error: null });
@@ -3058,12 +3070,12 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       expect(removal.delete).toHaveBeenCalled();
       expect(removal.eq).toHaveBeenCalledWith('personal_best_id', 'pb-1');
       expect(removal.eq).toHaveBeenCalledWith('user_id', 'user-1');
-      expect(addition.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-1', lat: 40.4612, lng: -73.9977, is_private: false });
-      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-new', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false }));
+      expect(addition.insert).toHaveBeenCalledWith({ user_id: 'user-1', personal_best_id: 'pb-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
+      await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-new', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false }));
     });
 
     test('beaten with a new photo that says nothing of where, the old spot still goes', async () => {
-      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: false }]);
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: false, is_rough: false }]);
       await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
       const before = builders('catch_spots').length;
 
@@ -3080,7 +3092,7 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
     });
 
     test('saved again with no new photo, it keeps the photo it had and the spot that came with it', async () => {
-      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true }]);
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Striped Bass', size_label: '30 in', photo_url: '' }], [{ id: 'spot-old', user_id: 'user-1', personal_best_id: 'pb-1', lat: 39.5, lng: -74.5, is_private: true, is_rough: false }]);
       await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
       const before = builders('catch_spots').length;
 
@@ -3088,8 +3100,8 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const response = await act(async () => result.current.uploadPersonalBest({ species: 'Striped Bass', sizeLabel: '31 in', caughtAt: '2026-07-01' }));
 
       expect(builders('catch_spots')).toHaveLength(before);
-      expect(response.bestEntry.spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true });
-      await waitFor(() => expect(result.current.personalBests[0]).toEqual({ id: 'pb-1', species: 'Striped Bass', size_label: '31 in', spot: { id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true } }));
+      expect(response.bestEntry.spot).toEqual({ id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true, is_rough: false });
+      await waitFor(() => expect(result.current.personalBests[0]).toEqual({ id: 'pb-1', species: 'Striped Bass', size_label: '31 in', spot: { id: 'spot-old', user_id: 'user-1', lat: 39.5, lng: -74.5, is_private: true, is_rough: false } }));
     });
   });
 
@@ -3099,18 +3111,18 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
     test('the Fish Year board asks for the spots on its catches, and each lands on its own catch', async () => {
       const result = await setupSignedIn();
       __mock.setResponse('fish_year_catches', { data: rows, error: null });
-      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false }], error: null });
+      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false }], error: null });
       const before = builders('catch_spots').length;
 
       const board = await result.current.listFishYearCatches(2026, { spots: true });
 
       const [asked] = builders('catch_spots').slice(before);
-      expect(asked.select).toHaveBeenCalledWith('id, user_id, fish_year_catch_id, lat, lng, is_private');
+      expect(asked.select).toHaveBeenCalledWith('id, user_id, fish_year_catch_id, lat, lng, is_private, is_rough');
       expect(asked.in).toHaveBeenCalledWith('fish_year_catch_id', ['fy-1', 'fy-2']);
       // Nothing here asks for only the shared ones, or only this account's: which spots come
       // back is the database's to decide, so this code can't get it wrong.
       expect(asked.eq).not.toHaveBeenCalled();
-      expect(board[0].spot).toEqual({ id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false });
+      expect(board[0].spot).toEqual({ id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false });
       expect(board[1]).toEqual(rows[1]);
     });
 
@@ -3164,9 +3176,9 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       __mock.setResponse('tournament_entries', { data: [{ id: 'entry-1', user_id: 'user-2' }], error: null });
       __mock.setResponse('trip_catches', { data: [{ id: 'tc-1', user_id: 'user-2' }], error: null });
       __mock.setResponse('catch_spots', { data: [
-        { id: 's-pb', user_id: 'user-2', personal_best_id: 'pb-2', lat: 41, lng: -72, is_private: false },
-        { id: 's-entry', user_id: 'user-2', tournament_entry_id: 'entry-1', lat: 41.5, lng: -72.5, is_private: false },
-        { id: 's-trip', user_id: 'user-2', trip_catch_id: 'tc-1', lat: 42, lng: -73, is_private: false },
+        { id: 's-pb', user_id: 'user-2', personal_best_id: 'pb-2', lat: 41, lng: -72, is_private: false, is_rough: false },
+        { id: 's-entry', user_id: 'user-2', tournament_entry_id: 'entry-1', lat: 41.5, lng: -72.5, is_private: false, is_rough: false },
+        { id: 's-trip', user_id: 'user-2', trip_catch_id: 'tc-1', lat: 42, lng: -73, is_private: false, is_rough: false },
       ], error: null });
       const before = builders('catch_spots').length;
 
@@ -3174,7 +3186,7 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const entries = await result.current.listTournamentEntries('t1', { spots: true });
       const tripCatches = await result.current.listTripCatches('trip-1');
 
-      expect(roster.find((entry) => entry.profile.id === 'user-2').personalBests[0].spot).toEqual({ id: 's-pb', user_id: 'user-2', lat: 41, lng: -72, is_private: false });
+      expect(roster.find((entry) => entry.profile.id === 'user-2').personalBests[0].spot).toEqual({ id: 's-pb', user_id: 'user-2', lat: 41, lng: -72, is_private: false, is_rough: false });
       expect(entries[0].spot.id).toBe('s-entry');
       expect(tripCatches[0].spot.id).toBe('s-trip');
       expect(builders('catch_spots').slice(before).map((builder) => builder.in.mock.calls[0][0])).toEqual(['personal_best_id', 'tournament_entry_id', 'trip_catch_id']);
@@ -3195,12 +3207,12 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
   });
 
   describe('changing one afterwards', () => {
-    const mine = { id: 'spot-1', user_id: 'user-1', ...place, is_private: false };
+    const mine = { id: 'spot-1', user_id: 'user-1', ...place, is_private: false, is_rough: false };
 
     test('making a spot private makes it private wherever this account posted from that place', async () => {
       const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }, { id: 'pb-2', species: 'Fluke' }], [
-        { id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false },
-        { id: 'spot-2', user_id: 'user-1', personal_best_id: 'pb-2', lat: 39.5, lng: -74.5, is_private: false },
+        { id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false, is_rough: false },
+        { id: 'spot-2', user_id: 'user-1', personal_best_id: 'pb-2', lat: 39.5, lng: -74.5, is_private: false, is_rough: false },
       ]);
       await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
       const before = builders('catch_spots').length;
@@ -3211,8 +3223,8 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const [write] = builders('catch_spots').slice(before);
       expect(write.update).toHaveBeenCalledWith({ is_private: true });
       // By the place, not by one row's id; and only ever this account's own.
-      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977]]);
-      expect(response).toEqual({ error: null, change: { userId: 'user-1', lat: 40.4612, lng: -73.9977, isPrivate: true }, count: 2 });
+      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977], ['is_rough', false]]);
+      expect(response).toEqual({ error: null, change: { userId: 'user-1', lat: 40.4612, lng: -73.9977, isRough: false, isPrivate: true }, count: 2 });
       // The bests this account holds follow: the one from that place, and not the other.
       await waitFor(() => expect(result.current.personalBests[0].spot.is_private).toBe(true));
       expect(result.current.personalBests[1].spot.is_private).toBe(false);
@@ -3222,14 +3234,14 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const result = await setupSignedIn();
       __mock.setResponse('catch_spots', { data: [{ id: 'spot-1' }], error: null });
 
-      const response = await act(async () => result.current.setCatchSpotPrivate({ ...mine, is_private: true }, false));
+      const response = await act(async () => result.current.setCatchSpotPrivate({ ...mine, is_private: true, is_rough: false }, false));
 
       expect(builders('catch_spots').pop().update).toHaveBeenCalledWith({ is_private: false });
-      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, isPrivate: false });
+      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, isRough: false, isPrivate: false });
     });
 
     test('taking a spot off takes it off every catch from that place', async () => {
-      const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false }]);
+      const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false, is_rough: false }]);
       await waitFor(() => expect(result.current.personalBests[0].spot).toBeTruthy());
       const before = builders('catch_spots').length;
       __mock.setResponse('catch_spots', { data: [{ id: 'spot-1' }], error: null });
@@ -3239,8 +3251,8 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       const [write] = builders('catch_spots').slice(before);
       expect(write.delete).toHaveBeenCalled();
       expect(write.update).not.toHaveBeenCalled();
-      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977]]);
-      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, removed: true });
+      expect(write.eq.mock.calls).toEqual([['user_id', 'user-1'], ['lat', 40.4612], ['lng', -73.9977], ['is_rough', false]]);
+      expect(response.change).toEqual({ userId: 'user-1', lat: 40.4612, lng: -73.9977, isRough: false, removed: true });
       await waitFor(() => expect(result.current.personalBests[0].spot).toBeUndefined());
     });
 
@@ -3249,7 +3261,7 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
       // (What comes back when no row of this account's matches: nothing.)
       __mock.setResponse('catch_spots', { data: [], error: null });
 
-      const response = await act(async () => result.current.setCatchSpotPrivate({ id: 'spot-9', user_id: 'user-2', ...place, is_private: true }, false));
+      const response = await act(async () => result.current.setCatchSpotPrivate({ id: 'spot-9', user_id: 'user-2', ...place, is_private: true, is_rough: false }, false));
 
       expect(builders('catch_spots').pop().eq).toHaveBeenCalledWith('user_id', 'user-1');
       expect(response.error.message).toMatch(/couldn't be changed/);
@@ -3275,8 +3287,8 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
   });
 
   test('own bests carry their spots from sign-in, for the cards on Profile', async () => {
-    const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true }]);
-    await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: true }));
+    const result = await signedInWithBests([{ id: 'pb-1', species: 'Cod' }], [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true, is_rough: false }]);
+    await waitFor(() => expect(result.current.personalBests[0].spot).toEqual({ id: 'spot-1', user_id: 'user-1', lat: 40.4612, lng: -73.9977, is_private: true, is_rough: false }));
   });
 
   test('the app\'s first screen is not held for them: the bests are in hand before their spots have been read', async () => {
@@ -3291,7 +3303,7 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.personalBests).toEqual([{ id: 'pb-1', species: 'Cod' }]);
 
-    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false }], error: null }); });
+    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: false, is_rough: false }], error: null }); });
     await waitFor(() => expect(result.current.personalBests[0].spot).toEqual(expect.objectContaining(place)));
   });
 
@@ -3309,7 +3321,7 @@ describe('spot caught (where a catch\'s photo says it was taken)', () => {
     await act(async () => { await onChange('SIGNED_OUT', null); });
     expect(result.current.personalBests).toEqual([]);
 
-    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true }], error: null }); });
+    await act(async () => { answer({ data: [{ id: 'spot-1', user_id: 'user-1', personal_best_id: 'pb-1', ...place, is_private: true, is_rough: false }], error: null }); });
     expect(result.current.personalBests).toEqual([]);
   });
 });
@@ -3530,7 +3542,7 @@ describe('catch weather (what it was doing where a catch\'s photo was taken)', (
     test('the Fish Year board asks for the weather on its catches along with their spots, and each lands on its own catch', async () => {
       const result = await setupSignedIn();
       __mock.setResponse('fish_year_catches', { data: rows, error: null });
-      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false }], error: null });
+      __mock.setResponse('catch_spots', { data: [{ id: 's1', user_id: 'user-2', fish_year_catch_id: 'fy-1', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false }], error: null });
       __mock.setResponse('catch_weather', { data: [theirs], error: null });
       const before = builders('catch_weather').length;
 
@@ -3541,7 +3553,7 @@ describe('catch weather (what it was doing where a catch\'s photo was taken)', (
       expect(asked.in).toHaveBeenCalledWith('fish_year_catch_id', ['fy-1', 'fy-2']);
       // Everybody's: nothing narrows it to this account's.
       expect(asked.eq).not.toHaveBeenCalled();
-      expect(board[0]).toEqual({ ...rows[0], spot: { id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false }, weather: { ...cleanWeather(weather), id: 'w-9', user_id: 'user-2' } });
+      expect(board[0]).toEqual({ ...rows[0], spot: { id: 's1', user_id: 'user-2', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false }, weather: { ...cleanWeather(weather), id: 'w-9', user_id: 'user-2' } });
       expect(board[1]).toEqual(rows[1]);
     });
 

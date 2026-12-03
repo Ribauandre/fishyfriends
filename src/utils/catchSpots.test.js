@@ -1,4 +1,4 @@
-import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot, formatSpot, recallSpotPrivate, rememberSpotPrivate, samePlace } from './catchSpots';
+import { ROUGH_RADIUS_METRES, SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot, formatSpot, recallSpotPrivate, recallSpotRough, rememberSpotPrivate, rememberSpotRough, roughSpot, samePlace } from './catchSpots';
 
 describe('cleanSpot', () => {
   test('keeps a position on the map, to five decimal places', () => {
@@ -59,9 +59,9 @@ describe('attachSpots', () => {
 
   test('puts each spot on its own catch, as numbers', () => {
     const out = attachSpots(rows, spots, 'fish_year_catch_id');
-    expect(out[0]).toEqual({ id: 'c1', species: 'Fluke', spot: { id: 's1', user_id: 'kev', lat: 40.4612, lng: -73.9977, is_private: false } });
+    expect(out[0]).toEqual({ id: 'c1', species: 'Fluke', spot: { id: 's1', user_id: 'kev', lat: 40.4612, lng: -73.9977, is_private: false, is_rough: false } });
     expect(out[1]).toBe(rows[1]);
-    expect(out[2].spot).toEqual({ id: 's3', user_id: 'me', lat: 40.2101, lng: -74.0059, is_private: true });
+    expect(out[2].spot).toEqual({ id: 's3', user_id: 'me', lat: 40.2101, lng: -74.0059, is_private: true, is_rough: false });
   });
 
   test('with no spots, the rows are handed back as they came', () => {
@@ -125,5 +125,69 @@ describe('the private box is remembered on the device', () => {
     expect(recallSpotPrivate()).toBe(false);
     expect(() => rememberSpotPrivate(true)).not.toThrow();
     getItem.mockRestore(); setItem.mockRestore();
+  });
+});
+
+describe('a rough spot (migration 0056)', () => {
+  // Great-circle distance in metres, to hold the circle to what it promises.
+  function metres(a, b) {
+    const rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad;
+    const dLng = (b.lng - a.lng) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+  }
+  const onGrid = (value) => Math.abs(value * 50 - Math.round(value * 50)) < 1e-9;
+
+  test('snaps to the nearest point of a grid a fiftieth of a degree apart', () => {
+    expect(roughSpot({ lat: 40.4612, lng: -73.9977 })).toEqual({ lat: 40.46, lng: -74 });
+    expect(roughSpot({ lat: 41.0712, lng: -71.8571 })).toEqual({ lat: 41.08, lng: -71.86 });
+    expect(roughSpot({ lat: -33.8569, lng: 151.2152 })).toEqual({ lat: -33.86, lng: 151.22 });
+    expect(roughSpot(null)).toBeNull();
+    expect(roughSpot({ lat: 'north', lng: 3 })).toBeNull();
+  });
+
+  test('neighbouring spots on one stretch of water land on the same point: nothing to tell them apart', () => {
+    expect(roughSpot({ lat: 40.4612, lng: -73.9977 })).toEqual(roughSpot({ lat: 40.4655, lng: -74.0081 }));
+  });
+
+  test('the circle a mile around the point always holds where the photo was taken, from the equator to the far north', () => {
+    let seed = 7;
+    const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let index = 0; index < 5000; index += 1) {
+      const spot = cleanSpot(-70 + random() * 140, -180 + random() * 360);
+      const rough = roughSpot(spot);
+      expect(onGrid(rough.lat) && onGrid(rough.lng)).toBe(true);
+      expect(metres(spot, rough)).toBeLessThan(ROUGH_RADIUS_METRES);
+    }
+  });
+
+  test('is written as rough as it is', () => {
+    expect(formatSpot({ lat: 40.46, lng: -74, is_rough: true })).toBe('Within a mile of 40.46° N, 74.00° W');
+    expect(formatSpot({ lat: 40.46, lng: -74, isRough: true })).toBe('Within a mile of 40.46° N, 74.00° W');
+    expect(formatSpot({ lat: 40.46, lng: -74 })).toBe('40.46000° N, 74.00000° W');
+  });
+
+  test('is not the same place as an exact spot that happens to sit on the grid', () => {
+    expect(samePlace({ lat: 40.46, lng: -74, is_rough: true }, { lat: 40.46, lng: -74, is_rough: false })).toBe(false);
+    expect(samePlace({ lat: 40.46, lng: -74, is_rough: true }, { lat: 40.46, lng: -74, isRough: true })).toBe(true);
+    const rows = [{ id: 'a', spot: { user_id: 'me', lat: 40.46, lng: -74, is_private: false, is_rough: true } }, { id: 'b', spot: { user_id: 'me', lat: 40.46, lng: -74, is_private: false, is_rough: false } }];
+    expect(applySpotChange(rows, { userId: 'me', lat: 40.46, lng: -74, isRough: true, isPrivate: true }).map((row) => row.spot.is_private)).toEqual([true, false]);
+  });
+
+  test('comes back on its catch saying it is rough', () => {
+    const [row] = attachSpots([{ id: 'c1' }], [{ id: 's1', user_id: 'kev', fish_year_catch_id: 'c1', lat: '40.46000', lng: '-74.00000', is_private: false, is_rough: true }], 'fish_year_catch_id');
+    expect(row.spot).toEqual({ id: 's1', user_id: 'kev', lat: 40.46, lng: -74, is_private: false, is_rough: true });
+  });
+
+  test('the form\'s rough box is remembered on the device, like the private one', () => {
+    window.localStorage.clear();
+    expect(recallSpotRough()).toBe(false);
+    rememberSpotRough(true);
+    expect(recallSpotRough()).toBe(true);
+    expect(recallSpotPrivate()).toBe(false);
+    rememberSpotRough(false);
+    expect(recallSpotRough()).toBe(false);
+    rememberSpotPrivate(false);
   });
 });

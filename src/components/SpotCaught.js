@@ -21,7 +21,8 @@ function LockIcon() {
 // shared it — a private spot is not sent to anyone but its poster, so there is nothing for
 // this to hide. The label opens the spot on a map; its poster can make it private, share it,
 // or take it off there, which acts on that place wherever they have posted it (one fish is
-// logged to every board it counts on). `onChange` gets the change for the page to apply to
+// logged to every board it counts on). A rough spot (migration 0056) says so on the label and
+// is drawn as a circle, not a pin. `onChange` gets the change for the page to apply to
 // the rows it is showing (applySpotChange).
 export default function SpotCaught({ spot, title, onChange, className = '' }) {
   const { user, setCatchSpotPrivate, removeCatchSpot } = useAuth() || {};
@@ -34,6 +35,7 @@ export default function SpotCaught({ spot, title, onChange, className = '' }) {
   if (!spot) return null;
   const mine = Boolean(user?.id) && spot.user_id === user.id;
   const place = formatSpot(spot);
+  const rough = Boolean(spot.is_rough);
 
   function close() { setOpen(false); setError(''); }
 
@@ -50,19 +52,23 @@ export default function SpotCaught({ spot, title, onChange, className = '' }) {
 
   return <>
     <button type="button" className={`spot-caught ${spot.is_private ? 'is-private' : ''} ${className}`.trim()} onClick={(event) => { event.stopPropagation(); setOpen(true); }} aria-haspopup="dialog">
-      <span className="spot-caught-label"><PinIcon />Spot caught</span>{spot.is_private && <span className="spot-caught-private"><LockIcon />Private</span>}
+      <span className="spot-caught-label"><PinIcon />Spot caught</span>{rough && <span className="spot-caught-rough">Rough</span>}{spot.is_private && <span className="spot-caught-private"><LockIcon />Private</span>}
     </button>
     {open && createPortal(<div className="catch-modal-backdrop spot-sheet-backdrop" role="presentation" onClick={(event) => { event.stopPropagation(); close(); }}>
       <div className="catch-modal spot-sheet" role="dialog" aria-modal="true" aria-label={`Spot caught: ${title}`} onClick={(event) => event.stopPropagation()}>
         <div className="section-heading">
-          <div><span className="eyebrow">SPOT CAUGHT</span><h2>{title}</h2></div>
+          <div><span className="eyebrow">{rough ? 'SPOT CAUGHT, ROUGHLY' : 'SPOT CAUGHT'}</span><h2>{title}</h2></div>
           <button className="modal-close" type="button" onClick={close} aria-label="Close the spot">×</button>
         </div>
         <SpotMap spot={spot} canDrag label={`Map of where ${title} was caught`} />
         <p className="spot-place">{place}</p>
-        <p className="spot-note">{mine
-          ? (spot.is_private ? 'Read off your photo. Only you can see this spot.' : 'Read off your photo. The crew can see this spot on your catch.')
-          : 'Read off the photo: where it was taken.'}</p>
+        <p className="spot-note">{rough
+          ? (mine
+            ? (spot.is_private ? 'Rough: your photo was taken somewhere in this circle. Only you can see it.' : 'Rough: your photo was taken somewhere in this circle. The crew sees the circle, not the spot.')
+            : 'Somewhere in this circle: the area was shared, not the spot.')
+          : (mine
+            ? (spot.is_private ? 'Read off your photo. Only you can see this spot.' : 'Read off your photo. The crew can see this spot on your catch.')
+            : 'Read off the photo: where it was taken.')}</p>
         {mine && <div className="spot-owner">
           <label className="log-catch-option">
             <input type="checkbox" checked={asked === null ? Boolean(spot.is_private) : asked} disabled={busy} onChange={(event) => { const next = event.target.checked; setAsked(next); act(() => setCatchSpotPrivate(spot, next)); }} />

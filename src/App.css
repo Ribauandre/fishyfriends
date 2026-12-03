@@ -99,7 +99,8 @@ button { cursor: pointer; }
    label breaks into two lines there rather than run out of the card.) */
 .spot-caught, .catch-weather { max-width: 100%; text-align: left; }
 .spot-caught-label, .spot-caught-private, .catch-weather-label { align-items: center; display: inline-flex; gap: 5px; min-width: 0; }
-.spot-caught-private { white-space: nowrap; }
+.spot-caught-private, .spot-caught-rough { white-space: nowrap; }
+.spot-caught-rough { color: var(--ink); }
 .spot-caught.is-private { border-style: dashed; }
 .spot-caught-private { color: var(--ink); gap: 3px; }
 @media (hover: hover) { .spot-caught:hover, .catch-weather:hover { border-color: var(--mint); } }

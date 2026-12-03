@@ -14,7 +14,7 @@ import { rankDerby, previousDerby } from '../utils/gameDerby';
 import { LURES, FLY_ROD } from '../utils/gameLures';
 import { WARDROBE, normalizeLook } from '../utils/anglerLook';
 import { createPhotoLinker, parseStoredPhoto, PHOTO_BUCKETS, PHOTO_LINK_SECONDS } from '../utils/photoLinks';
-import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot } from '../utils/catchSpots';
+import { SPOT_COLUMNS, applySpotChange, attachSpots, cleanSpot, roughSpot } from '../utils/catchSpots';
 import { WEATHER_COLUMNS, attachWeather, weatherFromRow, weatherToRow } from '../utils/catchWeather';
 import { passwordProblem, breachCount, breachMessage } from '../utils/passwordCheck';
 import { browserCanUsePasskeys, passkeyProblem, recallPasskeysOn, rememberPasskeysOn, rememberPasskeyHere, sortPasskeys, PASSKEY_NAME_MAX } from '../utils/passkeys';
@@ -86,7 +86,7 @@ async function withSpots(kind, rows) {
   const column = SPOT_COLUMNS[kind];
   try {
     const pieces = [];
-    for (let start = 0; start < ids.length; start += 80) pieces.push(supabase.from('catch_spots').select(`id, user_id, ${column}, lat, lng, is_private`).in(column, ids.slice(start, start + 80)));
+    for (let start = 0; start < ids.length; start += 80) pieces.push(supabase.from('catch_spots').select(`id, user_id, ${column}, lat, lng, is_private, is_rough`).in(column, ids.slice(start, start + 80)));
     const spots = (await Promise.all(pieces)).flatMap((result) => (Array.isArray(result?.data) ? result.data : []));
     return attachSpots(list, spots, column);
   } catch (spotError) {
@@ -553,22 +553,25 @@ export function AuthProvider({ children }) {
   // a list of catches is withSpots, above the provider.)
 
   // Puts a spot on a catch this account has just written. `spot` is what the form handed over
-  // ({ lat, lng, isPrivate }) or nothing. With `replacing`, whatever spot the catch had goes
+  // ({ lat, lng, isPrivate, isRough }) or nothing. With `replacing`, whatever spot the catch had goes
   // first: a personal best keeps its row when it is beaten, and the old photo's position is
   // not the new photo's. It never fails the catch: it answers with the spot as saved, or with
   // `failed` when one was asked for and couldn't be kept (the form says so).
   async function saveSpot(kind, catchId, spot, { replacing = false } = {}) {
     const column = SPOT_COLUMNS[kind];
-    const place = spot ? cleanSpot(spot.lat, spot.lng) : null;
+    // A rough spot is snapped to its grid point here, before it is sent (utils/catchSpots.js),
+    // whatever the caller handed over: the exact place never goes up under a rough label.
+    const isRough = Boolean(spot?.isRough);
+    const place = spot ? (isRough ? roughSpot(spot) : cleanSpot(spot.lat, spot.lng)) : null;
     if (!catchId || !user) return { spot: null, failed: Boolean(place) };
     try {
       if (replacing) await supabase.from('catch_spots').delete().eq(column, catchId).eq('user_id', user.id);
       if (!place) return { spot: null };
-      const row = { user_id: user.id, [column]: catchId, lat: place.lat, lng: place.lng, is_private: Boolean(spot.isPrivate) };
-      const { data, error } = await supabase.from('catch_spots').insert(row).select('id, user_id, lat, lng, is_private').maybeSingle();
+      const row = { user_id: user.id, [column]: catchId, lat: place.lat, lng: place.lng, is_private: Boolean(spot.isPrivate), is_rough: isRough };
+      const { data, error } = await supabase.from('catch_spots').insert(row).select('id, user_id, lat, lng, is_private, is_rough').maybeSingle();
       if (error || !data) return { spot: null, failed: true };
       const kept = cleanSpot(data.lat, data.lng) || place;
-      return { spot: { id: data.id, user_id: data.user_id || user.id, lat: kept.lat, lng: kept.lng, is_private: Boolean(data.is_private) } };
+      return { spot: { id: data.id, user_id: data.user_id || user.id, lat: kept.lat, lng: kept.lng, is_private: Boolean(data.is_private), is_rough: data.is_rough === undefined ? isRough : Boolean(data.is_rough) } };
     } catch (spotError) {
       return { spot: null, failed: Boolean(place) };
     }
@@ -617,10 +620,11 @@ export function AuthProvider({ children }) {
     if (!isSupabaseConfigured || !user) return { error: new Error('Sign in first.') };
     const place = spot ? cleanSpot(spot.lat, spot.lng) : null;
     if (!place) return { error: new Error('That spot has no position.') };
-    const { data, error } = await write(supabase.from('catch_spots')).eq('user_id', user.id).eq('lat', place.lat).eq('lng', place.lng).select('id');
+    const isRough = Boolean(spot.is_rough);
+    const { data, error } = await write(supabase.from('catch_spots')).eq('user_id', user.id).eq('lat', place.lat).eq('lng', place.lng).eq('is_rough', isRough).select('id');
     if (error) return { error };
     if (!Array.isArray(data) || !data.length) return { error: new Error(failure) };
-    const applied = { userId: user.id, lat: place.lat, lng: place.lng, ...change };
+    const applied = { userId: user.id, lat: place.lat, lng: place.lng, isRough, ...change };
     setPersonalBests((previous) => applySpotChange(previous, applied));
     return { error: null, change: applied, count: data.length };
   }

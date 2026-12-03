@@ -5,7 +5,7 @@ import SpeciesSelect from './SpeciesSelect';
 import SpotMap from './SpotMap';
 import { extractPhotoMoment } from '../utils/photoDate';
 import extractPhotoLocation from '../utils/photoLocation';
-import { formatSpot, recallSpotPrivate, rememberSpotPrivate } from '../utils/catchSpots';
+import { formatSpot, recallSpotPrivate, recallSpotRough, rememberSpotPrivate, rememberSpotRough, roughSpot } from '../utils/catchSpots';
 import { fetchCatchWeather, weatherLine, weatherWhen } from '../utils/catchWeather';
 import { localToday } from './TripFormModal';
 import { FISH_YEAR } from '../constants';
@@ -23,8 +23,10 @@ import { announceCatches } from '../utils/catchEvents';
 // catch's "spot caught": read here, in the browser, and shown on a map before anything is
 // posted, because a photo taken back on the driveway says the driveway. The crew sees it on
 // the catch unless the box to keep it private is ticked — which starts where it was last left
-// on this device — and it can be left off altogether. The photo itself is stored without it
-// either way.
+// on this device — and it can be left off altogether. Or it can go up rough (migration 0056):
+// a circle a mile around, snapped to a grid before it is sent, so the crew knows the water
+// without the rock; that box starts where it was last left too. The photo itself is stored
+// without any of it either way.
 //
 // A photo that says where also gets the weather: what it was doing there on the catch's date
 // (at the hour on the photo's own clock, while the date is still the photo's), looked up
@@ -40,7 +42,7 @@ import { announceCatches } from '../utils/catchEvents';
 // gone — and Undo says so and leaves it.
 export default function LogCatchModal({ preset = {}, onClose }) {
   const { user, personalBests, listTournaments, listTrips, logFishYearCatch, uploadPersonalBest, submitTournamentEntry, logTripCatch, deleteFishYearCatch, deletePersonalBest, deleteTournamentEntry, deleteTripCatch } = useAuth();
-  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), weatherOff: false }));
+  const [form, setForm] = useState(() => ({ species: '', date: preset.date || localToday(), length: '', weight: '', photoFile: null, dateFromPhoto: false, photoDate: '', photoHour: null, spot: null, spotOff: false, spotPrivate: recallSpotPrivate(), spotRough: recallSpotRough(), weatherOff: false }));
   const [weather, setWeather] = useState({ key: '', status: 'none', value: null });
   const [tournaments, setTournaments] = useState([]);
   const [trips, setTrips] = useState([]);
@@ -121,8 +123,8 @@ export default function LogCatchModal({ preset = {}, onClose }) {
     savingRef.current = true;
     setSaving(true); setError(''); setFailures([]);
     // The spot goes to every place the fish is logged, with the one choice made here.
-    const spot = form.photoFile && form.spot && !form.spotOff ? { lat: form.spot.lat, lng: form.spot.lng, isPrivate: form.spotPrivate } : null;
-    if (spot) rememberSpotPrivate(form.spotPrivate);
+    const spot = form.photoFile && form.spot && !form.spotOff ? { lat: form.spot.lat, lng: form.spot.lng, isPrivate: form.spotPrivate, isRough: form.spotRough } : null;
+    if (spot) { rememberSpotPrivate(form.spotPrivate); rememberSpotRough(form.spotRough); }
     // The weather goes with it too, unless it was left off. If it is still on its way (a catch
     // posted the moment its photo was picked) it is waited for, but not for long.
     let logWeather = null;
@@ -200,6 +202,8 @@ export default function LogCatchModal({ preset = {}, onClose }) {
   }
   // (Nothing to undo when all that was written was a best over an older one.)
   const canUndo = done.some((job) => !(job.key === 'personalBest' && job.result?.replaced));
+  // What the crew would be shown: the spot, or the rough area it is snapped to.
+  const shownSpot = form.spot && form.spotRough ? { ...roughSpot(form.spot), isRough: true } : form.spot;
 
   if (done.length && !failures.length && !saving) {
     return <div className="catch-modal-backdrop" role="presentation" onClick={onClose}>
@@ -238,9 +242,15 @@ export default function LogCatchModal({ preset = {}, onClose }) {
         {form.spotOff
           ? <p className="log-catch-spot-off">Left off: this catch goes up with no spot. <button type="button" className="text-link" onClick={() => setForm({ ...form, spotOff: false })}>Put it back</button></p>
           : <>
-            <SpotMap spot={form.spot} label="Map of where this photo was taken" />
-            <p className="spot-place">{formatSpot(form.spot)}</p>
-            <p className="spot-note" aria-live="polite">Your photo says where it was taken. {form.spotPrivate ? 'Only you will see this spot on your catch.' : 'The crew will see this spot on your catch.'}</p>
+            <SpotMap spot={shownSpot} label={form.spotRough ? 'Map of the area this photo was taken in' : 'Map of where this photo was taken'} />
+            <p className="spot-place">{formatSpot(shownSpot)}</p>
+            <p className="spot-note" aria-live="polite">Your photo says where it was taken. {form.spotPrivate
+              ? `Only you will see ${form.spotRough ? 'this area' : 'this spot'} on your catch.`
+              : (form.spotRough ? 'The crew will see this circle on your catch, not the spot.' : 'The crew will see this spot on your catch.')}</p>
+            <label className="log-catch-option">
+              <input type="checkbox" checked={form.spotRough} onChange={(event) => setForm({ ...form, spotRough: event.target.checked })} />
+              <span><strong>Only show the rough area</strong><em>A circle a mile around. The exact spot isn't saved.</em></span>
+            </label>
             <label className="log-catch-option">
               <input type="checkbox" checked={form.spotPrivate} onChange={(event) => setForm({ ...form, spotPrivate: event.target.checked })} />
               <span><strong>Keep this spot private</strong><em>Only you will see it.</em></span>

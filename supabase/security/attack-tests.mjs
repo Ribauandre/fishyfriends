@@ -389,6 +389,10 @@ add(ADMIN, 'the admin cannot uncover a member\'s private spot either', `update p
 add(KEV, 'cannot move a spot once it is posted', `update public.catch_spots set lat = 10 where id = '${SPOT_KEV_BOARD}'`, DENIED);
 add(KEV, 'cannot hang his spot on somebody else\'s catch', `update public.catch_spots set fish_year_catch_id = '${FY_MIA}' where id = '${SPOT_KEV_BOARD}'`, DENIED);
 add(KEV, 'cannot hand his spot to somebody else', `update public.catch_spots set user_id = '${MIA}' where id = '${SPOT_KEV_BOARD}'`, DENIED);
+add(KEV, 'posts a spot rough, on the grid, and reads it back as rough', `insert into public.catch_spots (user_id, trip_catch_id, lat, lng, is_rough) values ('${KEV}', '${TC_KEV}', 40.46, -74.02, true) returning is_rough::text`, { value: 'true' });
+add(KEV, 'cannot post the exact place under a rough label', `insert into public.catch_spots (user_id, trip_catch_id, lat, lng, is_rough) values ('${KEV}', '${TC_KEV}', 40.4612, -73.9977, true)`, { error: '23514' });
+add(KEV, 'cannot make a posted spot rough afterwards (the crew has seen it)', `update public.catch_spots set is_rough = true where id = '${SPOT_KEV_BOARD}'`, DENIED);
+add(KEV, 'nor make a rough spot exact', `update public.catch_spots set is_rough = false where id = '${SPOT_KEV_BOARD}'`, DENIED);
 add('postgres', 'whether it is private is the one thing about a spot a member can change', `select column_name from information_schema.role_column_grants where table_schema = 'public' and table_name = 'catch_spots' and privilege_type = 'UPDATE' and grantee in ('authenticated', 'anon', 'PUBLIC') and column_name <> 'is_private'`, rows(0));
 
 add(MIA, 'cannot take Kev\'s spot off', `delete from public.catch_spots where id = '${SPOT_KEV_BOARD}'`, rows(0));
