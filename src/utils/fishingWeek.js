@@ -10,6 +10,7 @@
 // marine forecast before they leave the dock.
 
 import { KINDS, kindOf } from './fishingKinds';
+import { rainOfDay } from './rainTimes';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -279,8 +280,11 @@ function markedFacts(m, kindKey, holding, before) {
     if (slot !== undefined && texts[slot]) held.add(slot); else unsaid.push(limit);
   }
   return {
-    marked: texts.map((text, slot) => ({ text, held: held.has(slot) })).filter((fact) => fact.text),
+    marked: texts.map((text, slot) => ({ text, held: held.has(slot), rain: slot === 2 })).filter((fact) => fact.text),
     unsaid: unsaid.length ? reasonsFor(unsaid, m, kindKey, before) : [],
+    // The same without the rain, for a row that says when it rains on a line of its own
+    // (the page's rain line, utils/rainTimes.js), and whether the rain was one of them.
+    unsaidDry: unsaid.some((limit) => limit.what === 'rain') ? reasonsFor(unsaid.filter((limit) => limit.what !== 'rain'), m, kindKey, before) : null,
   };
 }
 
@@ -328,6 +332,9 @@ const WORTH = 2 * HOUR;
 export const SURE_DAYS = 4;
 export const WEEK_DAYS = 7;
 
+// The instant a place's calendar day starts.
+const localMidnight = (day, offsetSeconds = 0) => { const [year, month, date] = day.split('-').map(Number); return Date.UTC(year, month - 1, date) - offsetSeconds * 1000; };
+
 // Rain that had fallen at a place in the `span` before an instant.
 function fallen(hours, until, span) {
   let total = 0;
@@ -335,7 +342,7 @@ function fallen(hours, until, span) {
   return Math.round(total * 100) / 100;
 }
 
-// One day at one place: `{ day, level, when, why, then, facts, marked, unsaid, early, over, am, pm, all, light }`.
+// One day at one place: `{ day, level, when, why, then, facts, marked, unsaid, early, over, am, pm, all, light, rain }`.
 // `when` is 'all day', 'morning' or 'afternoon' — the half the level is for; `then` is the
 // other half when it is worse ({ when, level, why }). `over` is a today with no daylight
 // left to fish.
@@ -355,7 +362,9 @@ export function readDay(kindKey, forecast, index, { now = 0, first = index } = {
   const am = half(light.filter((hour) => hour.t < middle), opens, middle);
   const pm = half(light.filter((hour) => hour.t >= middle), middle, closes);
   // (`light` is the fishing day's own stretch, which the place's page shades its tide curve by.)
-  const base = { day: span.day, early: index - first >= SURE_DAYS, am, pm, light: { from: opens, to: closes } };
+  // `rain` is the day's hours of rain, midnight to midnight, for the page to show when it
+  // rains (utils/rainTimes.js): shown only, the level above is the rules' alone.
+  const base = { day: span.day, early: index - first >= SURE_DAYS, am, pm, light: { from: opens, to: closes }, rain: rainOfDay(forecast.hours, localMidnight(span.day, forecast.offset), { from: opens, to: closes }, { now }) };
   if (!am && !pm) return { ...base, level: null, over: true, when: '', why: [], then: null, facts: [], marked: [], unsaid: [], strain: Infinity };
   if (am && pm && am.level === pm.level) {
     // The same all day: said once, with the whole day's numbers.
