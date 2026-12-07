@@ -1,4 +1,4 @@
-import { hourText, rainOfDay, rainWhenText, strengthOf } from './rainTimes';
+import { hourText, markSaid, rainOfDay, rainWhenText, strengthOf } from './rainTimes';
 import { localTime, makeForecast } from '../test-utils/forecastFixture';
 import { readWeek } from './fishingWeek';
 
@@ -56,7 +56,27 @@ describe('when it rains', () => {
 
   test('thunder and snow are named for what they are', () => {
     expect(rainWhenText(read({ 14: 0.3 }, { 14: { code: 95 } }), OFFSET)).toBe('Thunderstorms 1 to 2 PM, 0.3 in');
-    expect(rainWhenText(read({ 9: 0.1, 10: 0.1 }, { 9: { code: 73 }, 10: { code: 73 } }), OFFSET)).toBe('Snow 8 to 10 AM, 0.2 in');
+    expect(rainWhenText(read({ 9: 0.1, 10: 0.1 }, { 9: { code: 73 }, 10: { code: 73 } }), OFFSET)).toBe('Snow 8 to 10 AM');
+    expect(rainWhenText(read({ 3: 0.1 }, { 3: { code: 73 } }), OFFSET)).toBe('Dry while you fish; snow after dark');
+    expect(rainWhenText(read({ 9: 0.2, 10: 0.2 }, { 9: { code: 66 }, 10: { code: 67 } }), OFFSET)).toBe('Freezing rain 8 to 10 AM, 0.4 in');
+  });
+
+  test('snow is said as snow, by how deep it lies; a little is flurries', () => {
+    const snow = read({ 9: 0.2, 10: 0.2, 11: 0.1 }, { 9: { snowfall: 1.4 }, 10: { snowfall: 1.4 }, 11: { snowfall: 0.7 } });
+    expect(snow.snow).toBe(true);
+    expect(snow.mark).toBe('rain');
+    expect(snow.snowfall).toBe(3.5);
+    expect(rainWhenText(snow, OFFSET)).toBe('Snow 8 to 11 AM, 4 in');
+    expect(snow.hours[9].snow).toBe(true);
+    // Under an inch of it.
+    expect(rainWhenText(read({ 9: 0.1, 10: 0.05 }, { 9: { snowfall: 0.6 }, 10: { snowfall: 0.3 } }), OFFSET)).toBe('Snow 8 to 10 AM, under an inch');
+    expect(rainWhenText(read({ 15: 0.02 }, { 15: { snowfall: 0.1 } }), OFFSET)).toBe('Flurries 2 to 3 PM');
+    // Rain with a dusting of snow in it is still rain.
+    const mostlyRain = read({ 9: 0.3 }, { 9: { snowfall: 0.1 } });
+    expect(mostlyRain.snow).toBe(false);
+    expect(rainWhenText(mostlyRain, OFFSET)).toBe('Rain 8 to 9 AM, 0.3 in');
+    // A day half snow and half rain is said as rain.
+    expect(read({ 9: 0.1, 10: 0.1 }, { 9: { snowfall: 0.7 } }).snow).toBe(false);
   });
 
   test('what has already fallen today is past, and the rest of the day is what counts', () => {
@@ -76,6 +96,18 @@ describe('when it rains', () => {
     expect(hourText(localTime(START, 15), OFFSET)).toBe('3 PM');
     expect(rainWhenText(read({ 12: 0.2, 13: 0.2 }), OFFSET)).toBe('Rain 11 AM to 1 PM, 0.4 in');
     expect(rainWhenText(read({ 11: 0.2, 12: 0.2 }), OFFSET)).toBe('Rain 10 AM to noon, 0.4 in');
+  });
+
+  test('a day held down by heavy snow says snow in its reason, not inches of water', () => {
+    const snowy = { hours: (hour) => ({ rain: hour >= 7 && hour <= 11 ? 0.15 : 0, snowfall: hour >= 7 && hour <= 11 ? 1 : 0, code: hour >= 7 && hour <= 11 ? 75 : 1, temp: 26 }) };
+    const week = readWeek({ kind: 'lake' }, makeForecast([{}, snowy, {}, {}, {}, {}, {}, {}], { start: START }), { now: localTime(START, 6) });
+    const day = week.days[1];
+    expect([day.why, day.then?.why].flat().join(' ')).toMatch(/heavy snow/);
+    expect([day.why, day.then?.why].flat().join(' ')).not.toMatch(/rain/);
+  });
+
+  test('a row says snow and flurries for what they are', () => {
+    expect([markSaid('rain'), markSaid('shower'), markSaid('rain', true), markSaid('shower', true), markSaid(null)]).toEqual(['rain', 'a shower', 'snow', 'flurries', '']);
   });
 
   test('strength steps', () => {

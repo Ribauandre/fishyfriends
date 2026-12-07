@@ -5,6 +5,13 @@
 // Open-Meteo's hourly `precipitation` is what falls in the hour BEFORE its time (its docs:
 // "preceding hour sum"), so the hour stamped 10:00 is the rain from 9 to 10. Every span here
 // is read that way: rain stamped 10:00 to 13:00 is "rain 9 AM to 1 PM".
+//
+// Snow is said as snow (asked for in December 2026: "When it is snow in the forecast change
+// the rain sign to snow"). `precipitation` counts snow as the water it melts to; `snowfall`
+// is the snow as it lies, in inches. An hour is snow when its weather code says snow, or when
+// its snowfall is most of what falls (snow lies about seven times as deep as the water it
+// melts to); a day is snow when most of its
+// wet hours are, and its amount is then said in inches of snow, not water.
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -25,6 +32,8 @@ const GAP = 1;
 const THUNDER = new Set([95, 96, 99]);
 const SNOW = new Set([71, 73, 75, 77, 85, 86]);
 const ICE = new Set([56, 57, 66, 67]);
+const SNOW_TO_WATER = 7;
+const isSnowHour = (got, rain) => SNOW.has(got.code) || (typeof got.snowfall === 'number' && got.snowfall >= WET && got.snowfall / SNOW_TO_WATER >= rain / 2);
 
 const round = (value) => Math.round(value * 100) / 100;
 export const strengthOf = (inches) => {
@@ -57,7 +66,8 @@ export function rainOfDay(forecastHours, start, light, { now = 0 } = {}) {
     const rain = typeof got.rain === 'number' && Number.isFinite(got.rain) ? got.rain : 0;
     hours.push({
       from: end - HOUR, to: end, rain, strength: strengthOf(rain), chance: typeof got.chance === 'number' ? got.chance : null,
-      thunder: THUNDER.has(got.code), snow: SNOW.has(got.code), ice: ICE.has(got.code), past: end <= now,
+      snowfall: typeof got.snowfall === 'number' && Number.isFinite(got.snowfall) ? got.snowfall : 0,
+      thunder: THUNDER.has(got.code), snow: isSnowHour(got, rain), ice: ICE.has(got.code), past: end <= now,
     });
   }
   // The fishing day, as whole hours: an hour counts if any of it is inside the daylight.
@@ -75,26 +85,35 @@ export function rainOfDay(forecastHours, start, light, { now = 0 } = {}) {
   spells.forEach((spell) => { spell.rain = round(spell.rain); });
   const total = round(wet.reduce((sum, hour) => sum + hour.rain, 0));
   const chances = fishing.map((hour) => hour.chance).filter((value) => typeof value === 'number');
-  const night = round(hours.filter((hour) => !fishing.includes(hour) && !hour.past && hour.strength > 0).reduce((sum, hour) => sum + hour.rain, 0));
+  const dark = hours.filter((hour) => !fishing.includes(hour) && !hour.past && hour.strength > 0);
+  const night = round(dark.reduce((sum, hour) => sum + hour.rain, 0));
   let mark = null;
   if (total >= RAIN_DAY) mark = 'rain';
   else if (wet.length) mark = 'shower';
   return {
     hours, spells, total, wetHours: wet.length, chance: chances.length ? Math.max(...chances) : null, night, mark,
-    thunder: wet.some((hour) => hour.thunder), snow: wet.length > 0 && wet.filter((hour) => hour.snow).length * 2 >= wet.length,
+    thunder: wet.some((hour) => hour.thunder), snow: wet.length > 0 && wet.filter((hour) => hour.snow).length * 2 > wet.length,
+    ice: wet.length > 0 && wet.filter((hour) => hour.ice).length * 2 > wet.length,
+    snowfall: Math.round(wet.reduce((sum, hour) => sum + hour.snowfall, 0) * 10) / 10,
+    nightSnow: dark.length > 0 && dark.filter((hour) => hour.snow).length * 2 > dark.length,
     fishingHours: fishing.length,
   };
 }
 
+const snowText = (value) => (value < 1 ? 'under an inch' : `${Math.round(value)} in`);
 const inchesText = (value) => `${value < 1 ? Math.round(value * 100) / 100 : Math.round(value * 10) / 10} in`;
 
 // The day's rain in words, for the fishing day: "Rain 9 AM to 1 PM, 0.4 in", "Showers 7 to
-// 8 AM and 3 to 5 PM", "Rain on and off all day, 0.8 in", "Dry while you fish; rain after
-// dark". Empty for a day that is dry from end to end: the bar and the facts already say so.
+// 8 AM and 3 to 5 PM", "Rain on and off all day, 0.8 in", "Snow 8 to 11 AM, 3 in" (inches of
+// snow), "Flurries 2 to 3 PM", "Dry while you fish; snow after dark". Empty for a day that is
+// dry from end to end: the bar and the facts already say so.
 export function rainWhenText(rain, offsetSeconds = 0) {
   if (!rain) return '';
-  if (!rain.mark) return rain.night >= WET && rain.fishingHours > 0 ? 'Dry while you fish; rain after dark' : '';
-  const word = rain.thunder ? 'Thunderstorms' : (rain.snow ? 'Snow' : (rain.mark === 'shower' ? (rain.spells.length > 1 ? 'Showers' : 'A shower') : 'Rain'));
+  if (!rain.mark) return rain.night >= WET && rain.fishingHours > 0 ? `Dry while you fish; ${rain.nightSnow ? 'snow' : 'rain'} after dark` : '';
+  let word = rain.mark === 'shower' ? (rain.spells.length > 1 ? 'Showers' : 'A shower') : 'Rain';
+  if (rain.snow) word = rain.mark === 'shower' ? 'Flurries' : 'Snow';
+  else if (rain.ice) word = 'Freezing rain';
+  if (rain.thunder) word = 'Thunderstorms';
   const at = (ms) => hourText(ms, offsetSeconds);
   const span = (spell) => {
     const a = at(spell.from); const b = at(spell.to);
@@ -102,7 +121,9 @@ export function rainWhenText(rain, offsetSeconds = 0) {
     const sameHalf = /M$/.test(a) && /M$/.test(b) && a.slice(-2) === b.slice(-2);
     return sameHalf ? `${a.slice(0, -3)} to ${b}` : `${a} to ${b}`;
   };
-  const amount = rain.mark === 'rain' ? `, ${inchesText(rain.total)}` : '';
+  // Snow by how deep it lies (said where the forecast gives it), rain by the water.
+  let amount = '';
+  if (rain.mark === 'rain') amount = rain.snow && !rain.thunder ? (rain.snowfall >= 0.1 ? `, ${snowText(rain.snowfall)}` : '') : `, ${inchesText(rain.total)}`;
   let when;
   if (rain.wetHours * 4 >= rain.fishingHours * 3) when = 'most of the day';
   else if (rain.spells.length > 3) when = 'on and off all day';
@@ -110,5 +131,9 @@ export function rainWhenText(rain, offsetSeconds = 0) {
   return `${word} ${when}${amount}`;
 }
 
-// What the list's drop says, for a screen reader along a row: "rain", "a shower".
-export const markSaid = (mark) => (mark === 'rain' ? 'rain' : (mark === 'shower' ? 'a shower' : ''));
+// What the list's mark says, for a screen reader along a row: "rain", "a shower", "snow", "flurries".
+export const markSaid = (mark, snow = false) => {
+  if (mark === 'rain') return snow ? 'snow' : 'rain';
+  if (mark === 'shower') return snow ? 'flurries' : 'a shower';
+  return '';
+};

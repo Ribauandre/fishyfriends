@@ -162,6 +162,26 @@ describe('the list: which day to go, across the club\'s places', () => {
     expect(document.querySelector('.forecast-key')).toHaveTextContent('A shower');
   });
 
+  test('a day of snow has a snowflake over its bar instead of a drop, and says snow', async () => {
+    const snowy = { hours: (hour) => ({ rain: hour >= 9 && hour <= 12 ? 0.05 : 0, snowfall: hour >= 9 && hour <= 12 ? 0.4 : 0, code: hour >= 9 && hour <= 12 ? 73 : 1, temp: 28 }) };
+    const flurry = { hours: (hour) => ({ rain: hour === 15 ? 0.02 : 0, snowfall: hour === 15 ? 0.2 : 0, temp: 30 }) };
+    fetchForecast.mockImplementation(answerWith({ lake: [calm, snowy, calm, flurry, calm, calm, calm, calm] }));
+    renderAt();
+    await settled();
+    const marks = [...rowOf('Round Valley Reservoir').querySelectorAll('.forecast-cell-rain')].map((cell) => cell.querySelector('.rain-drop')?.getAttribute('class') || '');
+    expect(marks).toEqual(['', 'rain-drop is-snow is-rain', '', 'rain-drop is-snow is-shower', '', '', '']);
+    expect(rowOf('Round Valley Reservoir')).toHaveAccessibleName(expect.stringContaining(', snow, '));
+    expect(rowOf('Round Valley Reservoir')).toHaveAccessibleName(expect.stringContaining(', flurries, '));
+    expect(document.querySelector('.forecast-key')).toHaveTextContent('Snow');
+    fireEvent.click(rowOf('Round Valley Reservoir'));
+    await screen.findByRole('heading', { level: 1, name: 'Round Valley Reservoir' });
+    const days = within(screen.getByRole('region', { name: 'The week, day by day' })).getAllByRole('listitem');
+    expect(days[1].querySelector('.forecast-day-rain')).toHaveClass('is-snow');
+    expect(days[1].querySelector('.forecast-day-rain').textContent).toMatch(/^Snow 8 AM to noon, 2 in/);
+    expect(days[1].querySelectorAll('.rain-hours-bar.is-snow')).toHaveLength(4);
+    expect(days[3].querySelector('.forecast-day-rain').textContent).toMatch(/^Flurries 2 to 3 PM/);
+  });
+
   test('the days are named over the rows, from the places\' own today', async () => {
     renderAt();
     await settled();

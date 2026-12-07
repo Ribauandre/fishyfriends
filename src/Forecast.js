@@ -55,7 +55,7 @@ function DayMark({ day }) {
 
 const whenWords = (day) => (day.when === 'all day' ? 'all day' : `in the ${day.when}`);
 // A day in a few words, for a screen reader going along a row: "Saturday good all day".
-const daySaid = (day, today) => (day.level ? `${dayName(day.day, today)} ${levelOf(day.level).label.toLowerCase()}${day.when === 'all day' ? '' : ` ${whenWords(day)}`}${day.rain?.mark ? `, ${markSaid(day.rain.mark)}` : ''}` : `${dayName(day.day, today)} over`);
+const daySaid = (day, today) => (day.level ? `${dayName(day.day, today)} ${levelOf(day.level).label.toLowerCase()}${day.when === 'all day' ? '' : ` ${whenWords(day)}`}${day.rain?.mark ? `, ${markSaid(day.rain.mark, day.rain.snow)}` : ''}` : `${dayName(day.day, today)} over`);
 
 // One place in the list: its name and kind of water, its week as seven bars, its best day.
 function PlaceRow({ place, week, columns, today, waiting, onOpen }) {
@@ -70,7 +70,7 @@ function PlaceRow({ place, week, columns, today, waiting, onOpen }) {
       <span className="forecast-row-name"><strong>{place.name}</strong><span>{kind.label}</span></span>
       <span className="forecast-row-best">{best ? <><span>Best</span> <strong>{dayName(best.day, today)}</strong></> : <span>{waiting ? '...' : 'No forecast'}</span>}</span>
       <span className="forecast-row-week" aria-hidden="true">
-        {columns.map((day) => <span key={day} className={best && best.day === day ? 'forecast-cell is-best' : 'forecast-cell'}><span className="forecast-cell-rain"><RainDrop mark={byDay.get(day)?.level ? byDay.get(day).rain?.mark : null} /></span><DayMark day={byDay.get(day)} /><em>{dayName(day, today, { short: true }).slice(0, 1)}</em></span>)}
+        {columns.map((day) => <span key={day} className={best && best.day === day ? 'forecast-cell is-best' : 'forecast-cell'}><span className="forecast-cell-rain"><RainDrop mark={byDay.get(day)?.level ? byDay.get(day).rain?.mark : null} snow={Boolean(byDay.get(day)?.rain?.snow)} /></span><DayMark day={byDay.get(day)} /><em>{dayName(day, today, { short: true }).slice(0, 1)}</em></span>)}
       </span>
       <span className="forecast-row-go" aria-hidden="true">›</span>
     </Link>
@@ -94,6 +94,7 @@ const Key = () => <p className="forecast-key" aria-hidden="true">
   <span><span className="day-mark is-good is-early"><i /></span>Four or more days off</span>
   <span><RainDrop mark="rain" />Rain</span>
   <span><RainDrop mark="shower" />A shower</span>
+  <span><RainDrop mark="rain" snow />Snow</span>
 </p>;
 
 // Open-Meteo asks that its name and a link stand beside its numbers wherever they are shown
@@ -464,7 +465,7 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
               {day.level && day.level !== 'good' && unsaid.length > 0 && <span className="forecast-day-why">{listWords(unsaid).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
               {facts.length > 0 && <span className="forecast-day-facts">{facts.map((fact, position) => <React.Fragment key={fact.text}>{position > 0 && ' · '}{fact.held ? <strong>{fact.text}</strong> : fact.text}</React.Fragment>)}</span>}
               {/* When it rains, said once: on a day with rain this line takes the place of the half's rain total among the facts. */}
-              {rainLine && <span className={day.rain.mark ? 'forecast-day-rain' : 'forecast-day-rain is-dry'}><RainDrop mark={day.rain.mark || 'shower'} size={12} />{rainLine}{day.rain.mark && day.rain.chance !== null ? <em> · {day.rain.chance}% chance</em> : null}</span>}
+              {rainLine && <span className={`forecast-day-rain${day.rain.mark ? '' : ' is-dry'}${(day.rain.mark ? day.rain.snow : day.rain.nightSnow) ? ' is-snow' : ''}`}><RainDrop mark={day.rain.mark || 'shower'} snow={day.rain.mark ? day.rain.snow : day.rain.nightSnow} size={12} />{rainLine}{day.rain.mark && day.rain.chance !== null ? <em> · {day.rain.chance}% chance</em> : null}</span>}
               {day.rain?.mark && <RainHours rain={day.rain} start={dayStart(day.day, week.offset)} light={day.light} />}
               {day.then && <span className="forecast-day-then">{thenText(day)}.</span>}
               {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tideHeightsText(dayTides, tide.offset)}</span>}

@@ -77,12 +77,13 @@ async function ask(api, places, params, options) {
 }
 
 // The weather for each place: Map of id -> { offset, days: [{ day, sunrise, sunset }],
-// hours: [{ t, wind, gust, dir, rain, chance, code, temp }] }. Times are instants (ms);
+// hours: [{ t, wind, gust, dir, rain, chance, snowfall, code, temp }] }. `rain` is all that
+// falls, as water (snow melted down); `snowfall` is the snow of it as it lies, in inches. Times are instants (ms);
 // `offset` is the place's own distance from UTC in seconds, which is what makes a day there
 // a day there; `day` is that place's calendar date.
 export async function fetchWeather(places, options) {
   const answers = await ask(WEATHER_API, places, {
-    hourly: 'temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
+    hourly: 'temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
     daily: 'sunrise,sunset', past_days: DAYS_BACK, forecast_days: DAYS_AHEAD, timezone: 'auto', timeformat: 'unixtime',
     wind_speed_unit: 'mph', temperature_unit: 'fahrenheit', precipitation_unit: 'inch',
   }, options);
@@ -94,7 +95,7 @@ export async function fetchWeather(places, options) {
     const hours = (hourly.time || []).map((seconds, index) => ({
       t: seconds * 1000,
       wind: numberOf(hourly.wind_speed_10m?.[index]), gust: numberOf(hourly.wind_gusts_10m?.[index]), dir: numberOf(hourly.wind_direction_10m?.[index]),
-      rain: numberOf(hourly.precipitation?.[index]), chance: numberOf(hourly.precipitation_probability?.[index]),
+      rain: numberOf(hourly.precipitation?.[index]), chance: numberOf(hourly.precipitation_probability?.[index]), snowfall: numberOf(hourly.snowfall?.[index]),
       code: numberOf(hourly.weather_code?.[index]), temp: numberOf(hourly.temperature_2m?.[index]),
     }));
     const days = (daily.time || []).map((seconds, index) => ({ day: dayAt(seconds * 1000, offset), sunrise: numberOf(daily.sunrise?.[index]) * 1000, sunset: numberOf(daily.sunset?.[index]) * 1000 }))

@@ -222,7 +222,9 @@ function reasonText(limit, m, kindKey, before = {}) {
     case 'gust': return `gusts to ${m.gust} mph`;
     case 'waves': return `${kindKey === 'surf' ? 'waves' : 'seas'} ${feet(m.waves)}`;
     case 'thunder': return 'thunderstorms';
-    case 'rain': return limit.level === 'poor' ? `heavy rain (${inches(m.rain)})` : 'rain most of the time';
+    // (Snow is weighed as the water it melts to, but said as snow: the inches would be water.)
+    case 'rain': if (m.frozen === 'snow') return limit.level === 'poor' ? 'heavy snow' : 'snow most of the time';
+      return limit.level === 'poor' ? `heavy rain (${inches(m.rain)})` : 'rain most of the time';
     case 'ice': return 'freezing rain';
     case 'snow': return 'snow';
     case 'fog': return 'fog';

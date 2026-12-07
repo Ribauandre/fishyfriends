@@ -10,7 +10,7 @@ const weatherFor = ({ hours = 4, offset = -18000, wind = 8 } = {}) => ({
   hourly: {
     time: Array.from({ length: hours }, (_, index) => T0 + index * HOUR),
     temperature_2m: Array.from({ length: hours }, () => 48.2), precipitation: Array.from({ length: hours }, (_, index) => (index === 1 ? 0.12 : 0)),
-    precipitation_probability: Array.from({ length: hours }, () => 20), weather_code: Array.from({ length: hours }, () => 3),
+    precipitation_probability: Array.from({ length: hours }, () => 20), snowfall: Array.from({ length: hours }, () => 0), weather_code: Array.from({ length: hours }, () => 3),
     wind_speed_10m: Array.from({ length: hours }, () => wind), wind_gusts_10m: Array.from({ length: hours }, () => wind + 9), wind_direction_10m: Array.from({ length: hours }, () => 310),
   },
   daily: { time: [T0, T0 + 24 * HOUR], sunrise: [T0 + 7 * HOUR, T0 + 31 * HOUR], sunset: [T0 + 16.5 * HOUR, T0 + 40.5 * HOUR] },
@@ -41,7 +41,7 @@ describe('the weather', () => {
     const asked = paramsOf(url);
     expect(asked.get('latitude')).toBe('40.450,40.480,40.620');
     expect(asked.get('longitude')).toBe('-73.985,-74.150,-74.840');
-    expect(asked.get('hourly')).toBe('temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m');
+    expect(asked.get('hourly')).toBe('temperature_2m,precipitation,precipitation_probability,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m');
     expect(asked.get('daily')).toBe('sunrise,sunset');
     expect(Object.fromEntries(asked)).toMatchObject({ timezone: 'auto', timeformat: 'unixtime', wind_speed_unit: 'mph', temperature_unit: 'fahrenheit', precipitation_unit: 'inch', forecast_days: '8', past_days: '2' });
     expect([...weather.keys()]).toEqual(['hook', 'bay', 'lake']);
@@ -56,7 +56,7 @@ describe('the weather', () => {
       { day: '2026-12-04', sunrise: (T0 + 31 * HOUR) * 1000, sunset: (T0 + 40.5 * HOUR) * 1000 },
     ]);
     expect(record.hours).toHaveLength(4);
-    expect(record.hours[1]).toEqual({ t: (T0 + HOUR) * 1000, wind: 8, gust: 17, dir: 310, rain: 0.12, chance: 20, code: 3, temp: 48.2 });
+    expect(record.hours[1]).toEqual({ t: (T0 + HOUR) * 1000, wind: 8, gust: 17, dir: 310, rain: 0.12, chance: 20, snowfall: 0, code: 3, temp: 48.2 });
   });
 
   test('more places than fit one address are asked for in more than one', async () => {

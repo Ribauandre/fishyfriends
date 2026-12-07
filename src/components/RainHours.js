@@ -2,7 +2,7 @@ import React from 'react';
 
 // A day's rain, hour by hour (Water > Forecast, a place's own page): twenty-four bars from
 // midnight to midnight on the place's clock, as tall as the hour is wet (drizzle, light,
-// moderate, heavy: `strengthOf` in utils/rainTimes.js), thunder in coral, the night shaded and
+// moderate, heavy: `strengthOf` in utils/rainTimes.js), snow in white, thunder in coral, the night shaded and
 // 6, noon and 6 marked — the same width and hours as the tide curve under it, so the two read
 // together. Drawn only on a day with rain; the words beside it say the same spells, so the
 // drawing is for the eye (`aria-hidden`).
@@ -26,7 +26,7 @@ export default function RainHours({ rain, start, light, now = Date.now() }) {
       {rain.hours.map((hour) => {
         if (!hour.strength) return null;
         const tall = Math.max(3, SHARE[hour.strength] * (HEIGHT - 2));
-        return <rect key={hour.from} className={`rain-hours-bar${hour.thunder ? ' is-thunder' : ''}${hour.past ? ' is-past' : ''}`} x={x(hour.from) + 1} y={HEIGHT - 1 - tall} width={WIDTH / 24 - 2} height={tall} rx="1" />;
+        return <rect key={hour.from} className={`rain-hours-bar${hour.thunder ? ' is-thunder' : (hour.snow ? ' is-snow' : '')}${hour.past ? ' is-past' : ''}`} x={x(hour.from) + 1} y={HEIGHT - 1 - tall} width={WIDTH / 24 - 2} height={tall} rx="1" />;
       })}
       {nowShown && <line className="rain-hours-now" x1={x(now)} x2={x(now)} y1="0" y2={HEIGHT} />}
     </svg>
@@ -34,9 +34,13 @@ export default function RainHours({ rain, start, light, now = Date.now() }) {
   </div>;
 }
 
-// The drop the list puts over a day with rain: filled for rain, an outline for a shower.
-export function RainDrop({ mark, size = 11 }) {
+// The drop the list puts over a day with rain: filled for rain, an outline for a shower. A
+// day of snow gets a snowflake instead: bold for snow, thin for flurries.
+export function RainDrop({ mark, snow = false, size = 11 }) {
   if (!mark) return null;
+  if (snow) return <svg className={`rain-drop is-snow is-${mark}`} viewBox="0 0 12 12" width={size} height={size} aria-hidden="true" focusable="false">
+    <path d="M6 1v10M1.7 3.5l8.6 5M1.7 8.5l8.6-5M4.6 1.6L6 3l1.4-1.4M4.6 10.4L6 9l1.4 1.4" />
+  </svg>;
   return <svg className={`rain-drop is-${mark}`} viewBox="0 0 10 12" width={size * (10 / 12)} height={size} aria-hidden="true" focusable="false">
     <path d="M5 1C5 1 1.5 5.4 1.5 7.8A3.5 3.5 0 0 0 8.5 7.8C8.5 5.4 5 1 5 1Z" />
   </svg>;
