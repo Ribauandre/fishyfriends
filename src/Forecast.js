@@ -4,6 +4,7 @@ import { useAuth } from './context/AuthContext';
 import FishIllustration from './components/FishIllustration';
 import MoonIcon from './components/MoonIcon';
 import TideCurve from './components/TideCurve';
+import RainHours, { RainDrop } from './components/RainHours';
 import PlacePicker from './components/PlacePicker';
 import speciesIcon from './utils/speciesOptions';
 import { FRESH_FOR_MINUTES, fetchForecast, isSalt, searchTowns } from './utils/fishingForecast';
@@ -12,6 +13,7 @@ import { moonOfDay } from './utils/moonPhases';
 import { LATE_MINUTES, NEAR_MILES, SAME_WATER_MINUTES, TURN_REACH_MILES, dayStart, fetchTides, laterText, loadStations, nearStations, recallStation, rememberStation, spanText, stationFor, tideHeightsText, tideSpan, tidesOfDay } from './utils/tides';
 import { CREW_LOG_DAYS, SEASON_SOURCES, crewCatches, foldCrewRows, inCalendar, monthName, monthOf, speciesForPlace } from './utils/fishingSeasons';
 import { OUT_ARROW } from './utils/glyphs';
+import { markSaid, rainWhenText } from './utils/rainTimes';
 import { METRICS as GAUGE_METRICS, formatReading } from './utils/riverGauges';
 import { readTitle } from './utils/riverRead';
 import { fetchGaugeRead } from './utils/gaugeNow';
@@ -53,7 +55,7 @@ function DayMark({ day }) {
 
 const whenWords = (day) => (day.when === 'all day' ? 'all day' : `in the ${day.when}`);
 // A day in a few words, for a screen reader going along a row: "Saturday good all day".
-const daySaid = (day, today) => (day.level ? `${dayName(day.day, today)} ${levelOf(day.level).label.toLowerCase()}${day.when === 'all day' ? '' : ` ${whenWords(day)}`}` : `${dayName(day.day, today)} over`);
+const daySaid = (day, today) => (day.level ? `${dayName(day.day, today)} ${levelOf(day.level).label.toLowerCase()}${day.when === 'all day' ? '' : ` ${whenWords(day)}`}${day.rain?.mark ? `, ${markSaid(day.rain.mark)}` : ''}` : `${dayName(day.day, today)} over`);
 
 // One place in the list: its name and kind of water, its week as seven bars, its best day.
 function PlaceRow({ place, week, columns, today, waiting, onOpen }) {
@@ -68,7 +70,7 @@ function PlaceRow({ place, week, columns, today, waiting, onOpen }) {
       <span className="forecast-row-name"><strong>{place.name}</strong><span>{kind.label}</span></span>
       <span className="forecast-row-best">{best ? <><span>Best</span> <strong>{dayName(best.day, today)}</strong></> : <span>{waiting ? '...' : 'No forecast'}</span>}</span>
       <span className="forecast-row-week" aria-hidden="true">
-        {columns.map((day) => <span key={day} className={best && best.day === day ? 'forecast-cell is-best' : 'forecast-cell'}><DayMark day={byDay.get(day)} /><em>{dayName(day, today, { short: true }).slice(0, 1)}</em></span>)}
+        {columns.map((day) => <span key={day} className={best && best.day === day ? 'forecast-cell is-best' : 'forecast-cell'}><span className="forecast-cell-rain"><RainDrop mark={byDay.get(day)?.level ? byDay.get(day).rain?.mark : null} /></span><DayMark day={byDay.get(day)} /><em>{dayName(day, today, { short: true }).slice(0, 1)}</em></span>)}
       </span>
       <span className="forecast-row-go" aria-hidden="true">›</span>
     </Link>
@@ -90,6 +92,8 @@ const Key = () => <p className="forecast-key" aria-hidden="true">
   <span><span className="day-mark is-poor"><i /></span>Poor</span>
   <span><DayMark day={{ level: 'no' }} />Stay home</span>
   <span><span className="day-mark is-good is-early"><i /></span>Four or more days off</span>
+  <span><RainDrop mark="rain" />Rain</span>
+  <span><RainDrop mark="shower" />A shower</span>
 </p>;
 
 // Open-Meteo asks that its name and a link stand beside its numbers wherever they are shown
@@ -440,7 +444,14 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
           {moonLine && <p className="forecast-moon"><MoonIcon moon={lead?.moon} size={16} /><span>{moonLine}</span></p>}
         </div>}
         {week && <ol>
-          {week.days.map((day, index) => { const moon = moons[index]?.moon; const start = dayStart(day.day, tide.offset); const dayTides = tide.tides ? tidesOfDay(tide.tides, start) : null; return <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
+          {week.days.map((day, index) => {
+            const moon = moons[index]?.moon; const start = dayStart(day.day, tide.offset); const dayTides = tide.tides ? tidesOfDay(tide.tides, start) : null;
+            const rainLine = day.level ? rainWhenText(day.rain, week.offset) : '';
+            // (Rain most of the time is a reason no fact says; the rain line says it, so it isn't said twice.)
+            const rainSaid = Boolean(rainLine && day.rain.mark);
+            const unsaid = rainSaid && day.unsaidDry ? day.unsaidDry : day.unsaid;
+            const facts = rainSaid ? day.marked.filter((fact) => !fact.rain) : day.marked;
+            return <li key={day.day} className={best && best.day === day.day ? 'forecast-day is-best' : 'forecast-day'}>
             <span className="forecast-day-name"><strong>{dayName(day.day, today)}</strong><span>{dayName(day.day, today, { short: true })} {dateOf(day.day)}</span>
               {moon && (moon.key
                 ? <span className="forecast-day-moon is-phase"><MoonIcon moon={moon} size={13} />{moon.name}</span>
@@ -450,8 +461,11 @@ function PlaceView({ place, week, waiting, lost, seaFailed, at, logged, busy, ca
             <span className="forecast-day-read">
               <strong>{day.level ? `${levelOf(day.level).label} ${whenWords(day)}` : 'Over for today'}{day.early && <em> · early look</em>}</strong>
               {/* What holds the day at its level is marked in its facts, not said over again; a reason no fact says (fog, a river still up) keeps its own line. */}
-              {day.level && day.level !== 'good' && day.unsaid.length > 0 && <span className="forecast-day-why">{listWords(day.unsaid).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
-              {day.marked.length > 0 && <span className="forecast-day-facts">{day.marked.map((fact, position) => <React.Fragment key={fact.text}>{position > 0 && ' · '}{fact.held ? <strong>{fact.text}</strong> : fact.text}</React.Fragment>)}</span>}
+              {day.level && day.level !== 'good' && unsaid.length > 0 && <span className="forecast-day-why">{listWords(unsaid).replace(/^./, (letter) => letter.toUpperCase())}.</span>}
+              {facts.length > 0 && <span className="forecast-day-facts">{facts.map((fact, position) => <React.Fragment key={fact.text}>{position > 0 && ' · '}{fact.held ? <strong>{fact.text}</strong> : fact.text}</React.Fragment>)}</span>}
+              {/* When it rains, said once: on a day with rain this line takes the place of the half's rain total among the facts. */}
+              {rainLine && <span className={day.rain.mark ? 'forecast-day-rain' : 'forecast-day-rain is-dry'}><RainDrop mark={day.rain.mark || 'shower'} size={12} />{rainLine}{day.rain.mark && day.rain.chance !== null ? <em> · {day.rain.chance}% chance</em> : null}</span>}
+              {day.rain?.mark && <RainHours rain={day.rain} start={dayStart(day.day, week.offset)} light={day.light} />}
               {day.then && <span className="forecast-day-then">{thenText(day)}.</span>}
               {dayTides && dayTides.length > 0 && <span className="forecast-day-tides"><b>Tides</b> {tideHeightsText(dayTides, tide.offset)}</span>}
               {dayTides && dayTides.length > 0 && <TideCurve tides={tide.tides} start={start} offset={tide.offset} span={tideWeek} light={day.light} />}

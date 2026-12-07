@@ -147,6 +147,21 @@ describe('the list: which day to go, across the club\'s places', () => {
     expect(document.querySelector('.forecast-key')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  test('a day with rain while you fish has a drop over its bar: filled for rain, an outline for a shower, and said in words', async () => {
+    const rainy = { hours: (hour) => ({ rain: hour >= 9 && hour <= 12 ? 0.05 : 0 }) };
+    const shower = { hours: (hour) => ({ rain: hour === 15 ? 0.02 : 0 }) };
+    const night = { hours: (hour) => ({ rain: hour === 2 ? 0.3 : 0 }) };
+    fetchForecast.mockImplementation(answerWith({ bay: [calm, rainy, calm, shower, night, calm, calm, calm] }));
+    renderAt();
+    await settled();
+    const drops = [...rowOf('Raritan Bay').querySelectorAll('.forecast-cell-rain')].map((cell) => cell.querySelector('.rain-drop')?.getAttribute('class') || '');
+    expect(drops).toEqual(['', 'rain-drop is-rain', '', 'rain-drop is-shower', '', '', '']);
+    expect(rowOf('Raritan Bay')).toHaveAccessibleName(expect.stringContaining('Tomorrow good in the afternoon, rain, Saturday good, Sunday good, a shower, Monday good,'));
+    expect(rowOf('Round Valley Reservoir').querySelector('.rain-drop')).toBeNull();
+    expect(document.querySelector('.forecast-key')).toHaveTextContent('Rain');
+    expect(document.querySelector('.forecast-key')).toHaveTextContent('A shower');
+  });
+
   test('the days are named over the rows, from the places\' own today', async () => {
     renderAt();
     await settled();
@@ -306,6 +321,32 @@ describe('a place\'s own page', () => {
     expect(days[1].querySelector('.forecast-day-facts strong')).toBeNull();
     expect(days[4]).toHaveTextContent('Good all day · early look');
     expect(days[3]).not.toHaveTextContent('early look');
+  });
+
+  test('when it rains: the spells in words over the day\'s hours, in place of the half\'s total, said once', async () => {
+    const spell = { hours: (hour) => ({ rain: hour >= 10 && hour <= 13 ? 0.15 : 0, chance: hour >= 10 && hour <= 13 ? 80 : 10 }) };
+    const allDay = { hours: (hour) => ({ rain: 0.05 }) };
+    const night = { hours: (hour) => ({ rain: hour === 2 ? 0.3 : 0 }) };
+    fetchForecast.mockImplementation(answerWith({ bay: [calm, spell, night, allDay, calm, calm, calm, calm] }));
+    await open('Raritan Bay');
+    const days = within(screen.getByRole('region', { name: 'The week, day by day' })).getAllByRole('listitem');
+    // A dry day says "Dry" among its facts, and draws no hours.
+    expect(days[0].querySelector('.forecast-day-facts').textContent).toBe('Wind W 6 mph · Dry · 50°F');
+    expect(days[0].querySelector('.forecast-day-rain')).toBeNull();
+    expect(days[0].querySelector('.rain-hours')).toBeNull();
+    // A spell of rain: when, how much, how likely; its hours drawn; the total not said again among the facts.
+    expect(days[1].querySelector('.forecast-day-rain').textContent).toBe('Rain 9 AM to 1 PM, 0.6 in · 80% chance');
+    expect(days[1].querySelector('.forecast-day-facts').textContent).toBe('Wind W 6 mph · 50°F');
+    expect(days[1].querySelectorAll('.rain-hours-bar')).toHaveLength(4);
+    expect(days[1].querySelector('.rain-hours svg')).toHaveAttribute('aria-hidden', 'true');
+    // Rain most of the day holds it at fair, and is said once: not again as a reason over the facts.
+    expect(days[3]).toHaveTextContent('Fair all day');
+    expect(days[3].querySelector('.forecast-day-why')).toBeNull();
+    expect(days[3].querySelector('.forecast-day-rain').textContent).toMatch(/^Rain most of the day, /);
+    // Rain only in the dark: dry while you fish, no hours drawn.
+    expect(days[2].querySelector('.forecast-day-rain').textContent).toBe('Dry while you fish; rain after dark');
+    expect(days[2].querySelector('.forecast-day-rain')).toHaveClass('is-dry');
+    expect(days[2].querySelector('.rain-hours')).toBeNull();
   });
 
   test('a beach has its waves, and the Weather Service\'s own forecast a tap away', async () => {
